@@ -102,10 +102,11 @@
     const THEME_PRESETS = {
       sonoma: {
         name: 'Sonoma Literary',
-        desc: 'Warm Georgia serif, centered headers, drop caps & star breaks',
+        desc: 'Warm Georgia serif, centered headers & star breaks',
         fontFamily: 'Georgia',
         headerStyle: 'classic',
-        dropCaps: true,
+        dropCaps: false,
+        printLeadIn: 'none',
         sceneBreak: '✦ ✦ ✦',
         firstLineIndent: true
       },
@@ -114,7 +115,8 @@
         desc: 'Timeless Garamond, ornate flourishes & fleuron dividers',
         fontFamily: 'Garamond',
         headerStyle: 'ornate',
-        dropCaps: true,
+        dropCaps: false,
+        printLeadIn: 'none',
         sceneBreak: '❦',
         firstLineIndent: true
       },
@@ -124,6 +126,7 @@
         fontFamily: 'Baskerville',
         headerStyle: 'minimal',
         dropCaps: false,
+        printLeadIn: 'none',
         sceneBreak: '* * *',
         firstLineIndent: false
       },
@@ -133,6 +136,7 @@
         fontFamily: 'Palatino',
         headerStyle: 'boldRule',
         dropCaps: false,
+        printLeadIn: 'none',
         sceneBreak: 'rule',
         firstLineIndent: true
       }
@@ -291,7 +295,6 @@
         const parser = new DOMParser();
         const doc = parser.parseFromString(rawHtml, 'text/html');
 
-        // 1. Parse Google Docs <style> class rules
         const classStyles = {};
         const styleText = Array.from(doc.querySelectorAll('style')).map((s) => s.textContent || '').join('\n');
         const ruleRegex = /\.([a-zA-Z0-9_-]+)\s*\{([^}]+)\}/g;
@@ -325,7 +328,6 @@
               if (st.center) center = true;
             }
           }
-          // Explicit overrides on inline style
           if (/font-style\s*:\s*normal/.test(inline)) italic = false;
           if (/font-weight\s*:\s*(400|normal)/.test(inline)) bold = false;
           return { italic, bold, underline, center };
@@ -403,7 +405,6 @@
             const rawText = (el.textContent || '').replace(/\u00a0/g, ' ').trim();
             if (!rawText) return;
 
-            // Detect ornamental scene breaks (e.g., * * *, ***, ---, ✦ ✦ ✦, ❦)
             if (/^[\s*✦✧◆❖❦•~—–-]{3,15}$/.test(rawText) && !/[a-z0-9]/i.test(rawText)) {
               blocks.push('<div class="scene-break" contenteditable="false">✦ ✦ ✦</div>');
               return;
@@ -441,11 +442,28 @@
         printHeadingOrnament: theme.printHeadingOrnament || 'diamond',
         printHeaderSink: theme.printHeaderSink || 'standard',
         printTitleStyle: theme.printTitleStyle || 'italic',
-        printLeadIn: theme.printLeadIn || (theme.dropCaps ? 'dropcap' : 'smallcaps'),
+        printLeadIn: theme.printLeadIn || 'none',
         printRunningHeaderStyle: theme.printRunningHeaderStyle || (theme.showRunningHeaders === false ? 'none' : 'author-title'),
         printPageNumberPos: theme.printPageNumberPos || 'bottom-center',
         printStartRecto: Boolean(theme.printStartRecto)
       };
+    }
+
+    /** Ensure chapters default to uniform body text unless the user explicitly enables drop caps or small caps */
+    function normalizeBookTheme(theme = {}) {
+      const merged = {
+        preset: 'sonoma',
+        ...THEME_PRESETS.sonoma,
+        trimSize: '5.5x8.5',
+        showGutterGuides: true,
+        showRunningHeaders: true,
+        ...theme
+      };
+      if (!merged.openingStyleExplicit) {
+        merged.dropCaps = false;
+        merged.printLeadIn = 'none';
+      }
+      return merged;
     }
 
     function toRoman(num) {
@@ -1106,13 +1124,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
             coverType: 'teal',
             customCoverDataUrl: ''
           },
-          theme: {
-            preset: 'sonoma',
-            ...THEME_PRESETS.sonoma,
-            trimSize: '5.5x8.5',
-            showGutterGuides: true,
-            showRunningHeaders: true
-          },
+          theme: normalizeBookTheme({}),
           docs: [
             {
               id: 'demo-front-title', section: 'front', title: 'Title Page',
@@ -1260,7 +1272,9 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       const [books, setBooks] = useState(() => {
         try {
           const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_BOOKS) || 'null');
-          if (Array.isArray(saved) && saved.length > 0 && Array.isArray(saved[0]?.docs)) return saved;
+          if (Array.isArray(saved) && saved.length > 0 && Array.isArray(saved[0]?.docs)) {
+            return saved.map((b) => ({ ...b, theme: normalizeBookTheme(b.theme) }));
+          }
         } catch (e) {}
         return createDemoBooks();
       });
@@ -1687,14 +1701,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
               coverType: savedManifest?.metadata?.coverType || accentKey,
               customCoverDataUrl: savedManifest?.metadata?.customCoverDataUrl || ''
             },
-            theme: {
-              preset: 'sonoma',
-              ...THEME_PRESETS.sonoma,
-              trimSize: '5.5x8.5',
-              showGutterGuides: true,
-              showRunningHeaders: true,
-              ...(savedManifest?.theme || {})
-            },
+            theme: normalizeBookTheme(savedManifest?.theme || {}),
             docs: loadedDocs
           };
 
@@ -1768,7 +1775,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         updateActiveBook((b) => ({ ...b, theme: { ...b.theme, ...patch } }), true);
       }, [updateActiveBook]);
 
-      // Print-only theme updater: saves to book.json & switches live preview to Paperback Spread
       const updatePrintTheme = useCallback((patch) => {
         updateActiveBook((b) => ({ ...b, theme: { ...b.theme, ...patch } }), true);
         setPreviewDevice('print');
@@ -1872,7 +1878,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
               driveFolderName: `${ROOT_FOLDER_NAME}/${folder.name}/`,
               bookJsonFileId: null,
               metadata: { title, subtitle, author, copyrightYear: String(new Date().getFullYear()), isbn: '', bookWordTarget: 65000, coverType: accentKey, customCoverDataUrl: '' },
-              theme: { preset: 'sonoma', ...THEME_PRESETS.sonoma, trimSize: '5.5x8.5', showGutterGuides: true, showRunningHeaders: true },
+              theme: normalizeBookTheme({}),
               docs
             };
             const savedJson = await DriveAPI.saveBookJson(accessToken, folder.id, null, buildBookJsonManifest(newBook));
@@ -1901,7 +1907,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         const newBook = {
           id, isDriveSynced: false, driveFolderId: null, driveFolderName: `${title} (Local)`, bookJsonFileId: null,
           metadata: { title, subtitle, author, copyrightYear: String(new Date().getFullYear()), isbn: '', bookWordTarget: 65000, coverType: accentKey, customCoverDataUrl: '' },
-          theme: { preset: 'sonoma', ...THEME_PRESETS.sonoma, trimSize: '5.5x8.5', showGutterGuides: true, showRunningHeaders: true },
+          theme: normalizeBookTheme({}),
           docs
         };
         setBooks((prev) => [newBook, ...prev]);
@@ -2825,7 +2831,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                       return (
                         <button
                           key={key}
-                          onClick={() => updateTheme({ preset: key, ...preset })}
+                          onClick={() => updateTheme({ preset: key, ...preset, openingStyleExplicit: true })}
                           style={sel ? { borderColor: accent.primary, backgroundColor: accent.tint } : undefined}
                           className={`p-2.5 rounded-xl border text-left transition ${!sel ? surfaceCard : ''}`}
                         >
@@ -2877,7 +2883,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
 
                   <div className="flex items-center justify-between pt-1">
                     <label className="flex items-center gap-2 text-xs cursor-pointer">
-                      <input type="checkbox" checked={activeBook.theme.dropCaps} onChange={(e) => updateTheme({ dropCaps: e.target.checked })} style={{ accentColor: accent.primary }} />
+                      <input type="checkbox" checked={Boolean(activeBook.theme.dropCaps)} onChange={(e) => updateTheme({ dropCaps: e.target.checked, openingStyleExplicit: true })} style={{ accentColor: accent.primary }} />
                       <span>EPUB Drop Caps</span>
                     </label>
                     <label className="flex items-center gap-2 text-xs cursor-pointer">
@@ -2976,18 +2982,18 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                       </div>
 
                       <div>
-                        <label className={`block text-[11px] mb-1 ${textMuted}`}>Opening Paragraph Lead-In</label>
+                        <label className={`block text-[11px] mb-1 ${textMuted}`}>First Paragraph Style</label>
                         <div className="grid grid-cols-3 gap-1.5">
                           {[
-                            { id: 'dropcap', label: 'Drop Cap' },
+                            { id: 'none', label: 'Uniform Text' },
                             { id: 'smallcaps', label: 'Small Caps' },
-                            { id: 'none', label: 'Clean Flush' }
+                            { id: 'dropcap', label: 'Drop Cap' }
                           ].map((opt) => {
                             const sel = pt.printLeadIn === opt.id;
                             return (
                               <button
                                 key={opt.id}
-                                onClick={() => updatePrintTheme({ printLeadIn: opt.id })}
+                                onClick={() => updatePrintTheme({ printLeadIn: opt.id, openingStyleExplicit: true })}
                                 style={sel ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined}
                                 className={`py-1.5 px-1.5 rounded-lg text-[11px] font-semibold border transition ${!sel ? surfaceCard : ''}`}
                               >
