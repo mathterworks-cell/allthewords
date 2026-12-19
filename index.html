@@ -8,7 +8,7 @@
   <!-- Fonts (gracefully falls back to Georgia / system sans offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -42,6 +42,10 @@
     .preview-dropcap p:first-of-type::first-letter {
       float: left; font-size: 3.1em; line-height: 0.82; padding-right: 0.12em; padding-top: 0.05em; font-weight: 700; color: var(--accent-primary);
     }
+    .preview-print-dropcap p:first-of-type::first-letter {
+      float: left; font-size: 3.1em; line-height: 0.82; padding-right: 0.12em; padding-top: 0.05em; font-weight: 700; color: #1c1917;
+    }
+    .print-lead-caps { font-variant: small-caps; letter-spacing: 0.06em; font-size: 1.04em; }
     .preview-prose .scene-break { text-align: center; text-indent: 0 !important; margin: 1.15em 0; letter-spacing: 0.25em; opacity: 0.78; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-thumb { background: rgba(139, 155, 180, 0.26); border-radius: 999px; }
@@ -139,70 +143,89 @@
       '6x9': { label: '6" × 9"', widthIn: 6, heightIn: 9, aspect: 6 / 9, desc: 'Standard Trade Paperback' }
     };
 
+    // Print-Only Chapter Heading Designs (EPUB 3 stays simple & KDP-safe)
+    const PRINT_HEADER_STYLES = {
+      'classic-stacked': { name: 'Classic Stacked', desc: 'Small-caps label above title' },
+      'ornate-crest': { name: 'Ornate Crest', desc: 'Centered title with SVG filigree' },
+      'editorial-drop': { name: 'Watermark Numeral', desc: 'Large faint numeral behind title' },
+      'framed-box': { name: 'Double Plaque', desc: 'Fine double rules framing header' },
+      'modern-split': { name: 'Left Accent Rule', desc: 'Crisp left bar + stacked title' },
+      'roman-minimal': { name: 'Literary Minimal', desc: 'Tracked numeral, hairline & title' }
+    };
+
+    const PRINT_ORNAMENTS = {
+      none: 'None',
+      botanical: 'Botanical',
+      diamond: 'Diamond Rule',
+      stars: 'Stars ✦',
+      fleuron: 'Fleuron ❦',
+      waves: 'Filigree Swirl'
+    };
+
     // =========================================================================
-    // 2. INLINE SVG ICON SYSTEM (Zero External Icon Dependencies)
+    // 2. INLINE SVG ICON SET (Zero External Icon Dependencies)
     // =========================================================================
 
     const ICON_PATHS = {
       bookOpen: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
-      book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
-      fileText: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
-      folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
-      folderPlus: '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
-      folderInput: '<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10"/><path d="m9 16 3-3-3-3"/>',
+      book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+      chevronDown: '<polyline points="6 9 12 15 18 9"/>',
+      chevronRight: '<polyline points="9 18 15 12 9 6"/>',
+      chevronLeft: '<polyline points="15 18 9 12 15 6"/>',
       cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
-      alertTriangle: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
-      checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
-      xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
-      chevronRight: '<path d="m9 18 6-6-6-6"/>',
-      chevronDown: '<path d="m6 9 6 6 6-6"/>',
-      chevronLeft: '<path d="m15 18-6-6 6-6"/>',
-      plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
-      archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
-      rotateCcw: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
-      grip: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
-      arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
-      arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
-      maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
+      edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+      eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+      shieldCheck: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+      alertTriangle: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+      refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+      folderInput: '<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10"/><path d="m9 16 3-3-3-3"/>',
+      folderPlus: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><line x1="12" y1="10" x2="12" y2="16"/><line x1="9" y1="13" x2="15" y2="13"/>',
+      folder: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>',
       minimize: '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>',
+      maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
       sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
       moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
-      bold: '<path d="M14 12a4 4 0 0 0 0-8H6v8"/><path d="M15 20a4 4 0 0 0 0-8H6v8Z"/>',
+      layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+      plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+      grip: '<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>',
+      fileText: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/>',
+      arrowUp: '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>',
+      arrowDown: '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>',
+      archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+      rotateCcw: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+      bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+      bold: '<path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/><path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/>',
       italic: '<line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/>',
       underline: '<path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" y1="20" x2="20" y2="20"/>',
       quote: '<path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/>',
+      link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
       sparkles: '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
-      search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
-      edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-      download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
-      printer: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
-      fileJson: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/>',
-      tablet: '<rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>',
-      shieldCheck: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/>',
-      wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-      externalLink: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
-      x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-      check: '<polyline points="20 6 9 17 4 12"/>',
-      history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
-      gitCompare: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>',
-      list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
-      layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
-      refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
-      eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
-      palette: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
-      bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
       undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/>',
       redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/>',
-      link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
-      upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
       save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
-      logOut: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
-      copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'
+      externalLink: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+      search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+      download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+      palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+      upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+      tablet: '<rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>',
+      list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+      x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+      xCircle: '<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',
+      checkCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+      check: '<polyline points="20 6 9 17 4 12"/>',
+      wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+      printer: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+      fileJson: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1"/><path d="M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1"/>',
+      copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+      logOut: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>'
     };
 
     function Icon({ name, className = 'w-4 h-4', style }) {
+      const markup = ICON_PATHS[name] || ICON_PATHS.fileText;
       return (
         <svg
+          xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -211,22 +234,22 @@
           strokeLinejoin="round"
           className={className}
           style={style}
-          dangerouslySetInnerHTML={{ __html: ICON_PATHS[name] || '' }}
+          dangerouslySetInnerHTML={{ __html: markup }}
         />
       );
     }
 
     // =========================================================================
-    // 3. TEXT, HTML & GOOGLE DOCS PARSER UTILITIES
+    // 3. TEXT, PRINT STYLING & CSS-AWARE GOOGLE DOCS HTML HELPERS
     // =========================================================================
 
     function countWords(html) {
       if (!html) return 0;
       const cleaned = String(html)
-        .replace(/<div[^>]*class="scene-break"[^>]*>.*?<\/div>/gi, ' ')
+        .replace(/<div[^>]*class="scene-break"[^>]*>[\s\S]*?<\/div>/gi, ' ')
         .replace(/<[^>]+>/g, ' ')
         .replace(/&nbsp;/g, ' ')
-        .replace(/&[a-z0-9#]+;/gi, ' ')
+        .replace(/&[a-z]+;/gi, ' ')
         .replace(/[✦*◆❖❦—~]+/g, ' ')
         .trim();
       if (!cleaned) return 0;
@@ -242,11 +265,24 @@
         .replace(/'/g, '&apos;');
     }
 
+    /** Unwrap Google Docs redirect URLs (https://www.google.com/url?q=...) */
+    function unwrapGoogleRedirectUrl(href) {
+      if (!href) return '';
+      try {
+        if (href.includes('google.com/url?')) {
+          const u = new URL(href);
+          const q = u.searchParams.get('q');
+          if (q) return q;
+        }
+      } catch (e) {}
+      return href;
+    }
+
     /**
-     * CSS-aware Google Docs HTML Cleaner.
-     * Google Docs exports italics & bold as CSS classes (e.g. .c3 { font-style: italic }).
-     * This resolves all style classes back into semantic <em>, <strong>, <u>, and <a> tags
-     * while stripping Google's light-mode inline colors/fonts and redirect URL wrappers.
+     * CSS-Aware Google Docs HTML Parser:
+     * Google Docs exports italics/bold via generated CSS classes (.c1{font-style:italic}).
+     * This reads the <style> rules and converts spans back into semantic <em>, <strong>, <u>
+     * so all italicized texting, thoughts, and emphasis stay 100% intact.
      */
     function cleanGoogleDocHtml(rawHtml) {
       if (!rawHtml) return '<p></p>';
@@ -254,135 +290,351 @@
         const parser = new DOMParser();
         const doc = parser.parseFromString(rawHtml, 'text/html');
 
-        // 1. Parse all <style> blocks into a class -> style flags map
-        const classMap = {};
-        doc.querySelectorAll('style').forEach((styleTag) => {
-          const cssText = styleTag.textContent || '';
-          const ruleRegex = /\.([a-zA-Z0-9_-]+)\s*\{([^}]*)\}/g;
-          let match;
-          while ((match = ruleRegex.exec(cssText)) !== null) {
-            const cls = match[1];
-            const decl = match[2].toLowerCase();
-            classMap[cls] = {
-              italic: /font-style\s*:\s*italic/.test(decl),
-              bold: /font-weight\s*:\s*(600|700|800|900|bold)/.test(decl),
-              underline: /text-decoration[^;]*underline/.test(decl),
-              center: /text-align\s*:\s*center/.test(decl)
-            };
-          }
-        });
+        // 1. Parse Google Docs <style> class rules
+        const classStyles = {};
+        const styleText = Array.from(doc.querySelectorAll('style')).map((s) => s.textContent || '').join('\n');
+        const ruleRegex = /\.([a-zA-Z0-9_-]+)\s*\{([^}]+)\}/g;
+        let match;
+        while ((match = ruleRegex.exec(styleText)) !== null) {
+          const cls = match[1];
+          const decl = match[2].toLowerCase();
+          classStyles[cls] = {
+            italic: /font-style\s*:\s*italic/.test(decl),
+            bold: /font-weight\s*:\s*(700|800|900|bold)/.test(decl),
+            underline: /text-decoration[^;]*underline/.test(decl),
+            center: /text-align\s*:\s*center/.test(decl)
+          };
+        }
 
-        const getFlags = (el) => {
-          const flags = { italic: false, bold: false, underline: false, center: false };
-          if (!el || el.nodeType !== 1) return flags;
-          const tag = el.tagName.toLowerCase();
-          if (tag === 'em' || tag === 'i') flags.italic = true;
-          if (tag === 'strong' || tag === 'b') flags.bold = true;
-          if (tag === 'u') flags.underline = true;
+        function getFlags(el) {
+          const tag = (el.tagName || '').toLowerCase();
+          const inline = (el.getAttribute('style') || '').toLowerCase();
+          let italic = tag === 'em' || tag === 'i' || /font-style\s*:\s*italic/.test(inline);
+          let bold = tag === 'strong' || tag === 'b' || /font-weight\s*:\s*(700|800|900|bold)/.test(inline);
+          let underline = tag === 'u' || /text-decoration[^;]*underline/.test(inline);
+          let center = /text-align\s*:\s*center/.test(inline);
 
-          if (el.classList) {
-            el.classList.forEach((cls) => {
-              const c = classMap[cls];
-              if (c) {
-                if (c.italic) flags.italic = true;
-                if (c.bold) flags.bold = true;
-                if (c.underline) flags.underline = true;
-                if (c.center) flags.center = true;
-              }
-            });
-          }
-
-          const inlineStyle = (el.getAttribute('style') || '').toLowerCase();
-          if (/font-style\s*:\s*italic/.test(inlineStyle)) flags.italic = true;
-          if (/font-weight\s*:\s*(600|700|800|900|bold)/.test(inlineStyle)) flags.bold = true;
-          if (/text-decoration[^;]*underline/.test(inlineStyle)) flags.underline = true;
-          if (/text-align\s*:\s*center/.test(inlineStyle)) flags.center = true;
-          return flags;
-        };
-
-        // Strip Google's redirect wrapper from exported hyperlinks
-        const cleanHref = (href) => {
-          if (!href) return '';
-          try {
-            const u = new URL(href);
-            if (u.hostname.includes('google.com') && u.pathname === '/url' && u.searchParams.get('q')) {
-              return u.searchParams.get('q');
+          const classes = (el.getAttribute('class') || '').split(/\s+/).filter(Boolean);
+          for (const cls of classes) {
+            const st = classStyles[cls];
+            if (st) {
+              if (st.italic) italic = true;
+              if (st.bold) bold = true;
+              if (st.underline) underline = true;
+              if (st.center) center = true;
             }
-          } catch (e) {
-            // Keep relative or non-URL hrefs as-is
           }
-          return href;
-        };
+          // Explicit overrides on inline style
+          if (/font-style\s*:\s*normal/.test(inline)) italic = false;
+          if (/font-weight\s*:\s*(400|normal)/.test(inline)) bold = false;
+          return { italic, bold, underline, center };
+        }
 
-        // Recursively serialize inline nodes preserving italic/bold/underline/links
-        const serializeInline = (node, inherited = { italic: false, bold: false, underline: false }) => {
-          if (node.nodeType === 3) {
-            const txt = node.nodeValue || '';
-            if (!txt) return '';
-            let out = escapeXml(txt);
-            if (inherited.underline) out = `<u>${out}</u>`;
-            if (inherited.italic) out = `<em>${out}</em>`;
-            if (inherited.bold) out = `<strong>${out}</strong>`;
-            return out;
+        function serializeInline(node) {
+          if (node.nodeType === Node.TEXT_NODE) {
+            return escapeXml(node.nodeValue || '');
           }
-          if (node.nodeType !== 1) return '';
+          if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
           const tag = node.tagName.toLowerCase();
           if (tag === 'br') return '<br>';
+          if (tag === 'style' || tag === 'script') return '';
 
-          const f = getFlags(node);
-          const next = {
-            italic: inherited.italic || f.italic,
-            bold: inherited.bold || f.bold,
-            underline: inherited.underline || f.underline
-          };
+          let inner = Array.from(node.childNodes).map(serializeInline).join('');
+          if (!inner) return '';
 
-          const inner = Array.from(node.childNodes).map((ch) => serializeInline(ch, next)).join('');
           if (tag === 'a') {
-            const href = cleanHref(node.getAttribute('href'));
+            const href = unwrapGoogleRedirectUrl(node.getAttribute('href') || '');
             return href ? `<a href="${escapeXml(href)}">${inner}</a>` : inner;
           }
-          return inner;
-        };
 
-        // Process block elements cleanly
+          const flags = getFlags(node);
+          if (flags.underline) inner = `<u>${inner}</u>`;
+          if (flags.italic) inner = `<em>${inner}</em>`;
+          if (flags.bold) inner = `<strong>${inner}</strong>`;
+          return inner;
+        }
+
         const blocks = [];
-        const processBlock = (el) => {
-          const tag = el.tagName.toLowerCase();
-          if (['p', 'h1', 'h2', 'h3', 'h4', 'blockquote'].includes(tag)) {
-            const rawText = (el.textContent || '').replace(/\u00a0/g, ' ').trim();
-            if (!rawText) return;
-            // Detect ornamental scene breaks
-            if (/^(\*\s*\*\s*\*|✦\s*✦\s*✦|❖|❦|—\s*[✦◆]\s*—|-{3,}|~{3,}|#{3})$/.test(rawText)) {
-              blocks.push(`<div class="scene-break" contenteditable="false">✦ ✦ ✦</div>`);
+        const body = doc.body;
+        if (!body) return '<p></p>';
+
+        function walkBlocks(container) {
+          Array.from(container.children).forEach((el) => {
+            const tag = el.tagName.toLowerCase();
+            if (tag === 'style' || tag === 'script') return;
+
+            if (tag === 'div' || tag === 'section' || tag === 'article') {
+              const hasBlockChild = Array.from(el.children).some((c) =>
+                ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'blockquote', 'hr', 'table'].includes(c.tagName.toLowerCase())
+              );
+              if (hasBlockChild) {
+                walkBlocks(el);
+                return;
+              }
+            }
+
+            if (tag === 'hr') {
+              blocks.push('<div class="scene-break" contenteditable="false">✦ ✦ ✦</div>');
               return;
             }
-            const f = getFlags(el);
-            const inner = Array.from(el.childNodes)
-              .map((ch) => serializeInline(ch, { italic: f.italic, bold: f.bold && !tag.startsWith('h'), underline: f.underline }))
-              .join('')
-              .replace(/<\/em><em>/g, '')
-              .replace(/<\/strong><strong>/g, '');
-            const alignAttr = f.center ? ' style="text-align:center;"' : '';
-            if (tag === 'h1' || tag === 'h2') blocks.push(`<h2${alignAttr}>${inner}</h2>`);
-            else if (tag === 'h3' || tag === 'h4') blocks.push(`<h3${alignAttr}>${inner}</h3>`);
-            else if (tag === 'blockquote') blocks.push(`<blockquote>${inner}</blockquote>`);
-            else blocks.push(`<p${alignAttr}>${inner}</p>`);
-          } else if (tag === 'ul' || tag === 'ol') {
-            const items = Array.from(el.querySelectorAll(':scope > li'))
-              .map((li) => `<li>${Array.from(li.childNodes).map((c) => serializeInline(c)).join('')}</li>`)
-              .join('');
-            if (items) blocks.push(`<${tag}>${items}</${tag}>`);
-          } else if (tag === 'hr') {
-            blocks.push(`<div class="scene-break" contenteditable="false">✦ ✦ ✦</div>`);
-          } else if (tag === 'div' || tag === 'section' || tag === 'table') {
-            Array.from(el.children).forEach(processBlock);
-          }
-        };
 
-        Array.from(doc.body.children).forEach(processBlock);
-        return blocks.length > 0 ? blocks.join('') : '<p></p>';
-      } catch (err) {
-        return rawHtml;
+            if (tag === 'ul' || tag === 'ol') {
+              const items = Array.from(el.querySelectorAll(':scope > li'))
+                .map((li) => `<li>${Array.from(li.childNodes).map(serializeInline).join('').trim()}</li>`)
+                .filter((s) => s !== '<li></li>')
+                .join('');
+              if (items) blocks.push(`<${tag}>${items}</${tag}>`);
+              return;
+            }
+
+            if (tag === 'table') {
+              const rows = Array.from(el.querySelectorAll('tr')).map((tr) => {
+                const cells = Array.from(tr.children)
+                  .map((td) => Array.from(td.childNodes).map(serializeInline).join('').trim())
+                  .filter(Boolean);
+                return cells.length ? `<p>${cells.join(' · ')}</p>` : '';
+              }).filter(Boolean);
+              blocks.push(...rows);
+              return;
+            }
+
+            const rawText = (el.textContent || '').replace(/\u00a0/g, ' ').trim();
+            if (!rawText) return;
+
+            // Detect ornamental scene breaks (e.g., * * *, ***, ---, ✦ ✦ ✦, ❦)
+            if (/^[\s*✦✧◆❖❦•~—–-]{3,15}$/.test(rawText) && !/[a-z0-9]/i.test(rawText)) {
+              blocks.push('<div class="scene-break" contenteditable="false">✦ ✦ ✦</div>');
+              return;
+            }
+
+            const inner = Array.from(el.childNodes).map(serializeInline).join('').trim();
+            if (!inner) return;
+
+            const flags = getFlags(el);
+            if (tag === 'h1' || tag === 'h2') {
+              blocks.push(`<h2>${inner}</h2>`);
+            } else if (tag === 'h3' || tag === 'h4') {
+              blocks.push(`<h3>${inner}</h3>`);
+            } else if (tag === 'blockquote') {
+              blocks.push(`<blockquote>${inner}</blockquote>`);
+            } else {
+              const styleAttr = flags.center ? ' style="text-align:center;"' : '';
+              blocks.push(`<p${styleAttr}>${inner}</p>`);
+            }
+          });
+        }
+
+        walkBlocks(body);
+        return blocks.length ? blocks.join('') : '<p></p>';
+      } catch (e) {
+        return `<p>${escapeXml(rawHtml)}</p>`;
+      }
+    }
+
+    /** Safely merge print-only style defaults with any existing book.json theme */
+    function getPrintTheme(theme = {}) {
+      return {
+        printHeaderStyle: theme.printHeaderStyle || 'classic-stacked',
+        printNumberFormat: theme.printNumberFormat || 'spelled',
+        printHeadingOrnament: theme.printHeadingOrnament || 'diamond',
+        printHeaderSink: theme.printHeaderSink || 'standard',
+        printTitleStyle: theme.printTitleStyle || 'italic',
+        printLeadIn: theme.printLeadIn || (theme.dropCaps ? 'dropcap' : 'smallcaps'),
+        printRunningHeaderStyle: theme.printRunningHeaderStyle || (theme.showRunningHeaders === false ? 'none' : 'author-title'),
+        printPageNumberPos: theme.printPageNumberPos || 'bottom-center',
+        printStartRecto: Boolean(theme.printStartRecto)
+      };
+    }
+
+    function toRoman(num) {
+      const n = parseInt(num, 10);
+      if (!n || n < 1 || n > 399) return String(num || '');
+      const map = [
+        [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+        [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
+      ];
+      let rem = n;
+      let out = '';
+      for (const [val, sym] of map) {
+        while (rem >= val) { out += sym; rem -= val; }
+      }
+      return out;
+    }
+
+    function toSpelledNumber(num) {
+      const n = parseInt(num, 10);
+      if (!n || n < 1) return String(num || '');
+      const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+        'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+      const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+      if (n < 20) return ones[n];
+      if (n < 100) {
+        const t = Math.floor(n / 10);
+        const o = n % 10;
+        return o ? `${tens[t]}-${ones[o]}` : tens[t];
+      }
+      return String(n);
+    }
+
+    /** Split "Chapter 1: Table for Five" into structured parts for print typography */
+    function parseChapterTitle(rawTitle = '') {
+      const clean = String(rawTitle || '').trim();
+      const m = clean.match(/^(chapter|ch\.?)\s*(\d+)\s*[:\-—–.]?\s*(.*)$/i);
+      if (m) {
+        const num = parseInt(m[2], 10);
+        return { hasNumber: true, num, name: (m[3] || '').trim(), raw: clean };
+      }
+      return { hasNumber: false, num: null, name: clean, raw: clean };
+    }
+
+    function formatChapterLabel(parsed, format) {
+      if (!parsed.hasNumber) return '';
+      if (format === 'roman') return `Chapter ${toRoman(parsed.num)}`;
+      if (format === 'spelled') return `Chapter ${toSpelledNumber(parsed.num)}`;
+      if (format === 'numeral-only') return String(parsed.num).padStart(2, '0');
+      return `Chapter ${parsed.num}`;
+    }
+
+    function formatWatermarkNum(parsed, format) {
+      if (!parsed.hasNumber) return '';
+      if (format === 'roman') return toRoman(parsed.num);
+      return String(parsed.num).padStart(2, '0');
+    }
+
+    /** Crisp inline SVG ornaments for Print Preview & Print-Ready PDF */
+    function getPrintOrnamentSvg(kind, width = 110) {
+      if (!kind || kind === 'none') return '';
+      if (kind === 'diamond') {
+        return `<svg width="${width}" height="12" viewBox="0 0 120 12" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:0 auto;color:#57534e;"><line x1="4" y1="6" x2="48" y2="6" stroke="currentColor" stroke-width="0.7" opacity="0.65"/><polygon points="60,1.5 64.5,6 60,10.5 55.5,6" fill="currentColor" opacity="0.85"/><circle cx="51" cy="6" r="1.1" fill="currentColor" opacity="0.6"/><circle cx="69" cy="6" r="1.1" fill="currentColor" opacity="0.6"/><line x1="72" y1="6" x2="116" y2="6" stroke="currentColor" stroke-width="0.7" opacity="0.65"/></svg>`;
+      }
+      if (kind === 'botanical') {
+        return `<svg width="${width}" height="16" viewBox="0 0 140 18" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:0 auto;color:#57534e;"><path d="M12 9 C32 9, 44 4, 62 9 C44 14, 32 9, 12 9 Z" fill="none" stroke="currentColor" stroke-width="0.8" opacity="0.75"/><path d="M128 9 C108 9, 96 4, 78 9 C96 14, 108 9, 128 9 Z" fill="none" stroke="currentColor" stroke-width="0.8" opacity="0.75"/><path d="M40 9 C46 3, 54 3, 58 8" fill="none" stroke="currentColor" stroke-width="0.75" opacity="0.7"/><path d="M100 9 C94 3, 86 3, 82 8" fill="none" stroke="currentColor" stroke-width="0.75" opacity="0.7"/><circle cx="70" cy="9" r="2.2" fill="currentColor" opacity="0.85"/></svg>`;
+      }
+      if (kind === 'waves') {
+        return `<svg width="${width}" height="14" viewBox="0 0 120 14" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:0 auto;color:#57534e;"><path d="M8 7 C20 1, 30 13, 44 7 C52 3.5, 56 3.5, 60 7 C64 10.5, 68 10.5, 76 7 C90 1, 100 13, 112 7" fill="none" stroke="currentColor" stroke-width="0.9" opacity="0.8"/></svg>`;
+      }
+      if (kind === 'stars') {
+        return `<div style="text-align:center;font-size:0.75em;letter-spacing:0.45em;color:#57534e;line-height:1;">✦ ✧ ✦</div>`;
+      }
+      if (kind === 'fleuron') {
+        return `<div style="text-align:center;font-size:1.05em;color:#57534e;line-height:1;">❦</div>`;
+      }
+      return '';
+    }
+
+    /** Render Print-Only Chapter Header HTML (shared identically by Print Spread Preview & Print PDF) */
+    function renderPrintChapterHeaderHtml(rawTitle, theme, isPdf = false) {
+      const pt = getPrintTheme(theme);
+      const parsed = parseChapterTitle(rawTitle);
+      const label = formatChapterLabel(parsed, pt.printNumberFormat);
+      const titleText = parsed.hasNumber ? (parsed.name || '') : parsed.raw;
+      const ornWidth = isPdf ? 140 : 88;
+      const ornHtml = getPrintOrnamentSvg(pt.printHeadingOrnament, ornWidth);
+
+      const sinkMap = isPdf
+        ? { compact: '0.45in', standard: '0.95in', dramatic: '1.45in' }
+        : { compact: '4px', standard: '20px', dramatic: '40px' };
+      const topSink = sinkMap[pt.printHeaderSink] || sinkMap.standard;
+      const bottomGap = isPdf ? '0.42in' : '16px';
+
+      const titleStyleCss = pt.printTitleStyle === 'italic'
+        ? 'font-style:italic;font-weight:400;'
+        : pt.printTitleStyle === 'smallcaps'
+        ? 'font-variant:small-caps;letter-spacing:0.1em;font-weight:600;'
+        : 'font-style:normal;font-weight:600;';
+
+      const titleSize = isPdf ? '21pt' : '15.5px';
+      const labelSize = isPdf ? '9.5pt' : '8px';
+      const displayFont = `'Cormorant Garamond', 'EB Garamond', Georgia, serif`;
+
+      if (pt.printHeaderStyle === 'editorial-drop') {
+        const wm = formatWatermarkNum(parsed, pt.printNumberFormat) || '✦';
+        const wmSize = isPdf ? '68pt' : '46px';
+        return `<div style="position:relative;text-align:center;padding-top:${topSink};margin-bottom:${bottomGap};">
+          <div style="font-family:${displayFont};font-size:${wmSize};line-height:0.85;font-weight:700;color:#d6d3d1;opacity:0.55;user-select:none;">${escapeXml(wm)}</div>
+          <div style="position:relative;margin-top:${isPdf ? '-0.38in' : '-20px'};">
+            ${label ? `<div style="font-size:${labelSize};text-transform:uppercase;letter-spacing:0.26em;color:#57534e;margin-bottom:${isPdf ? '4pt' : '2px'};">${escapeXml(label)}</div>` : ''}
+            ${titleText ? `<h1 style="margin:0;font-family:${displayFont};font-size:${titleSize};line-height:1.2;color:#1c1917;${titleStyleCss}">${escapeXml(titleText)}</h1>` : ''}
+          </div>
+          ${ornHtml ? `<div style="margin-top:${isPdf ? '10pt' : '6px'};">${ornHtml}</div>` : ''}
+        </div>`;
+      }
+
+      if (pt.printHeaderStyle === 'framed-box') {
+        return `<div style="text-align:center;padding-top:${topSink};margin-bottom:${bottomGap};">
+          <div style="display:inline-block;min-width:${isPdf ? '62%' : '76%'};border-top:1.5px solid #44403c;border-bottom:1.5px solid #44403c;padding:${isPdf ? '10pt 18pt' : '6px 12px'};position:relative;">
+            <div style="border-top:0.5px solid #a8a29e;border-bottom:0.5px solid #a8a29e;padding:${isPdf ? '8pt 8pt' : '5px 6px'};">
+              ${label ? `<div style="font-size:${labelSize};text-transform:uppercase;letter-spacing:0.25em;color:#57534e;margin-bottom:${titleText ? (isPdf ? '5pt' : '3px') : '0'};">${escapeXml(label)}</div>` : ''}
+              ${titleText ? `<h1 style="margin:0;font-family:${displayFont};font-size:${titleSize};line-height:1.2;color:#1c1917;${titleStyleCss}">${escapeXml(titleText)}</h1>` : ''}
+            </div>
+          </div>
+          ${ornHtml ? `<div style="margin-top:${isPdf ? '10pt' : '6px'};">${ornHtml}</div>` : ''}
+        </div>`;
+      }
+
+      if (pt.printHeaderStyle === 'modern-split') {
+        return `<div style="text-align:left;padding-top:${topSink};margin-bottom:${bottomGap};">
+          <div style="border-left:${isPdf ? '2.5pt' : '2px'} solid #292524;padding-left:${isPdf ? '14pt' : '10px'};">
+            ${label ? `<div style="font-size:${labelSize};text-transform:uppercase;letter-spacing:0.22em;color:#57534e;margin-bottom:${isPdf ? '4pt' : '2px'};">${escapeXml(label)}</div>` : ''}
+            ${titleText ? `<h1 style="margin:0;font-family:${displayFont};font-size:${titleSize};line-height:1.18;color:#1c1917;${titleStyleCss}">${escapeXml(titleText)}</h1>` : ''}
+          </div>
+        </div>`;
+      }
+
+      if (pt.printHeaderStyle === 'roman-minimal') {
+        const minLabel = parsed.hasNumber ? (pt.printNumberFormat === 'spelled' ? toSpelledNumber(parsed.num).toUpperCase() : toRoman(parsed.num)) : '';
+        return `<div style="text-align:center;padding-top:${topSink};margin-bottom:${bottomGap};">
+          ${minLabel ? `<div style="font-family:${displayFont};font-size:${isPdf ? '13pt' : '11px'};letter-spacing:0.32em;color:#44403c;">${escapeXml(minLabel)}</div>` : ''}
+          <div style="width:${isPdf ? '28pt' : '22px'};height:0.75px;background:#78716c;margin:${isPdf ? '7pt auto' : '4px auto'};opacity:0.75;"></div>
+          ${titleText ? `<h1 style="margin:0;font-family:${displayFont};font-size:${titleSize};line-height:1.22;color:#1c1917;${titleStyleCss}">${escapeXml(titleText)}</h1>` : ''}
+        </div>`;
+      }
+
+      if (pt.printHeaderStyle === 'ornate-crest') {
+        const crestOrn = ornHtml || getPrintOrnamentSvg('botanical', ornWidth);
+        return `<div style="text-align:center;padding-top:${topSink};margin-bottom:${bottomGap};">
+          <div style="margin-bottom:${isPdf ? '8pt' : '5px'};">${crestOrn}</div>
+          ${label ? `<div style="font-size:${labelSize};text-transform:uppercase;letter-spacing:0.28em;color:#57534e;margin-bottom:${isPdf ? '4pt' : '2px'};">${escapeXml(label)}</div>` : ''}
+          ${titleText ? `<h1 style="margin:0;font-family:${displayFont};font-size:${isPdf ? '22pt' : '16px'};line-height:1.2;color:#1c1917;${titleStyleCss}">${escapeXml(titleText)}</h1>` : ''}
+          <div style="margin-top:${isPdf ? '8pt' : '5px'};transform:scaleY(-1);">${crestOrn}</div>
+        </div>`;
+      }
+
+      // Default: 'classic-stacked'
+      return `<div style="text-align:center;padding-top:${topSink};margin-bottom:${bottomGap};">
+        ${label ? `<div style="font-size:${labelSize};text-transform:uppercase;letter-spacing:0.26em;color:#57534e;margin-bottom:${isPdf ? '5pt' : '3px'};">${escapeXml(label)}</div>` : ''}
+        ${titleText ? `<h1 style="margin:0;font-family:${displayFont};font-size:${titleSize};line-height:1.2;color:#1c1917;${titleStyleCss}">${escapeXml(titleText)}</h1>` : ''}
+        ${ornHtml ? `<div style="margin-top:${isPdf ? '10pt' : '6px'};">${ornHtml}</div>` : ''}
+      </div>`;
+    }
+
+    /** Safely apply literary Small-Caps lead-in to the opening words of a chapter (Print Only) */
+    function applyPrintLeadIn(html, leadInMode) {
+      if (leadInMode !== 'smallcaps' || !html) return html;
+      try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+        const firstP = Array.from(doc.body.querySelectorAll('p')).find((p) => !p.classList.contains('scene-break') && (p.textContent || '').trim().length > 0);
+        if (!firstP) return html;
+        const walker = doc.createTreeWalker(firstP, NodeFilter.SHOW_TEXT);
+        const firstText = walker.nextNode();
+        if (firstText && firstText.nodeValue) {
+          const m = firstText.nodeValue.match(/^(\s*(?:\S+\s+){0,2}\S+)([\s\S]*)$/);
+          if (m && m[1]) {
+            const span = doc.createElement('span');
+            span.className = 'print-lead-caps';
+            span.textContent = m[1];
+            const rest = doc.createTextNode(m[2] || '');
+            firstText.parentNode.insertBefore(span, firstText);
+            firstText.parentNode.insertBefore(rest, firstText);
+            firstText.parentNode.removeChild(firstText);
+            return doc.body.innerHTML;
+          }
+        }
+        return html;
+      } catch (e) {
+        return html;
       }
     }
 
@@ -390,7 +642,7 @@
     function prepareHtmlForGoogleDocSave(editorHtml, sceneBreakSymbol = '✦ ✦ ✦') {
       const displaySym = sceneBreakSymbol === 'rule' ? '---' : sceneBreakSymbol;
       const body = (editorHtml || '<p></p>').replace(
-        /<div[^>]*class="scene-break"[^>]*>.*?<\/div>/gi,
+        /<div[^>]*class="scene-break"[^>]*>[\s\S]*?<\/div>/gi,
         `<p style="text-align:center;">${escapeXml(displaySym)}</p>`
       );
       return `<!DOCTYPE html>
@@ -420,7 +672,7 @@
         out = out.split(/\n\s*\n/).map((b) => `<p>${escapeXml(b.trim())}</p>`).join('');
       }
       return out.replace(
-        /<div[^>]*class="scene-break"[^>]*>.*?<\/div>/gi,
+        /<div[^>]*class="scene-break"[^>]*>[\s\S]*?<\/div>/gi,
         `<p class="scene-break">${escapeXml(displaySym)}</p>`
       );
     }
@@ -791,7 +1043,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       files.push({
         name: 'OEBPS/content.opf',
         content: `<?xml version="1.0" encoding="UTF-8"?>
-<package xmlns="http://www.w3.org/2007/opf" version="3.0" unique-identifier="pub-id">
+<package xmlns="http://www.idpf.org/opf" version="3.0" unique-identifier="pub-id">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="pub-id">${escapeXml(bookUid)}</dc:identifier>
     <dc:title>${escapeXml(book.metadata.title)}</dc:title>
@@ -932,13 +1184,24 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
             <div className="h-screen w-full bg-[#0b0f14] text-slate-100 flex items-center justify-center p-6">
               <div className="max-w-md rounded-2xl border border-[#243041] bg-[#111720] p-6 space-y-4">
                 <h2 className="font-serif text-xl font-bold text-rose-400">AllTheWords Recovery</h2>
-                <p className="text-xs text-slate-400">{this.state.errorMsg}</p>
-                <button
-                  onClick={() => window.location.reload()}
-                  className="px-4 py-2 rounded-lg bg-teal-500 text-[#0b0f14] text-xs font-bold"
-                >
-                  Reload Studio
-                </button>
+                <p className="text-xs text-slate-400 font-mono break-words">{this.state.errorMsg}</p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => window.location.reload()}
+                    className="px-4 py-2 rounded-lg bg-teal-500 text-[#0b0f14] text-xs font-bold"
+                  >
+                    Reload Studio
+                  </button>
+                  <button
+                    onClick={() => {
+                      try { localStorage.removeItem(STORAGE_KEY_BOOKS); } catch (e) {}
+                      window.location.reload();
+                    }}
+                    className="px-4 py-2 rounded-lg border border-[#243041] bg-[#161e29] text-slate-200 text-xs font-semibold"
+                  >
+                    Reset Local Cache
+                  </button>
+                </div>
               </div>
             </div>
           );
@@ -973,7 +1236,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       const [books, setBooks] = useState(() => {
         try {
           const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_BOOKS) || 'null');
-          if (Array.isArray(saved) && saved.length > 0) return saved;
+          if (Array.isArray(saved) && saved.length > 0 && Array.isArray(saved[0]?.docs)) return saved;
         } catch (e) {}
         return createDemoBooks();
       });
@@ -995,9 +1258,8 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       const [driveUser, setDriveUser] = useState(null);
       const [syncStatus, setSyncStatus] = useState('local'); // 'local' | 'saved' | 'dirty' | 'saving' | 'conflict' | 'error'
       const [syncMessage, setSyncMessage] = useState('');
-      const [busyOverlay, setBusyOverlay] = useState(null); // { title, detail }
+      const [busyOverlay, setBusyOverlay] = useState(null);
 
-      // Track dirty docs & manifest for debounced Drive saving
       const dirtyDocsRef = useRef(new Set());
       const saveTimerRef = useRef(null);
       const manifestTimerRef = useRef(null);
@@ -1023,7 +1285,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       const [driveFolders, setDriveFolders] = useState([]);
       const [folderSearch, setFolderSearch] = useState('');
       const [loadingFolders, setLoadingFolders] = useState(false);
-      const [previewImportFolder, setPreviewImportFolder] = useState(null); // { folder, files, hasBookJson }
+      const [previewImportFolder, setPreviewImportFolder] = useState(null);
 
       const [conflictModal, setConflictModal] = useState(null);
       const [newBookModalOpen, setNewBookModalOpen] = useState(false);
@@ -1046,7 +1308,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
 
       // --- Word Count Tracking ---
       const totalManuscriptWords = useMemo(() => {
-        return activeBook.docs
+        return (activeBook?.docs || [])
           .filter((d) => d.section === 'manuscript' && d.includeInCompile)
           .reduce((sum, d) => sum + countWords(d.content), 0);
       }, [activeBook]);
@@ -1055,12 +1317,10 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       if (initialTotalWordsRef.current === null) initialTotalWordsRef.current = totalManuscriptWords;
       const sessionWordsDelta = Math.max(0, totalManuscriptWords - initialTotalWordsRef.current);
 
-      // Persist books locally as an instant offline cache
       useEffect(() => {
         try { localStorage.setItem(STORAGE_KEY_BOOKS, JSON.stringify(books)); } catch (e) {}
       }, [books]);
 
-      // Sync editor DOM ONLY when switching docs, changing mode, or resetting after external load
       useEffect(() => {
         if (editorRef.current && activeDoc) {
           editorRef.current.innerHTML = activeDoc.content || '<p></p>';
@@ -1075,6 +1335,25 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       // =======================================================================
       // 10. GOOGLE IDENTITY SERVICES (OAUTH) & DRIVE SYNC ENGINE
       // =======================================================================
+
+      const openDriveFolderBrowser = async (tokenOverride = null, query = '') => {
+        const token = tokenOverride || accessToken;
+        if (!token) {
+          handleConnectGoogleDrive(false);
+          return;
+        }
+        setFolderBrowserOpen(true);
+        setPreviewImportFolder(null);
+        setLoadingFolders(true);
+        try {
+          const folders = await DriveAPI.listFolders(token, query);
+          setDriveFolders(folders);
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          setLoadingFolders(false);
+        }
+      };
 
       const handleConnectGoogleDrive = useCallback((silent = false) => {
         const clientId = (googleClientId || DEFAULT_GOOGLE_CLIENT_ID).trim();
@@ -1102,7 +1381,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                   setNewBookForm((f) => ({ ...f, author: user.displayName }));
                 }
                 showToast(`Connected to Google Drive as ${user.emailAddress || user.displayName}`, 'success');
-                // If still on demo book, automatically open the Drive Folder Browser!
                 if (!activeBook.isDriveSynced) {
                   openDriveFolderBrowser(token);
                 }
@@ -1129,7 +1407,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         showToast('Disconnected from Google Drive');
       };
 
-      // Build book.json manifest object
       const buildBookJsonManifest = useCallback((book) => ({
         schemaVersion: '1.1.0',
         app: 'AllTheWords',
@@ -1152,7 +1429,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         }))
       }), []);
 
-      // Save book.json manifest back to the Drive folder
       const syncBookJsonToDrive = useCallback(async (bookToSave, tokenOverride = null) => {
         const token = tokenOverride || accessToken;
         if (!token || !bookToSave?.isDriveSynced || !bookToSave?.driveFolderId) return;
@@ -1170,7 +1446,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         }
       }, [accessToken, buildBookJsonManifest]);
 
-      // Save a single doc in-place to Google Docs WITH modifiedTime conflict guard
       const syncDocToDrive = useCallback(async (bookId, docId, forceOverwrite = false) => {
         const token = accessToken;
         const book = booksRef.current.find((b) => b.id === bookId);
@@ -1180,11 +1455,9 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         setSyncStatus('saving');
         setSyncMessage(`Saving "${doc.title}"...`);
         try {
-          // 1. modifiedTime Conflict Check before writing
           if (!forceOverwrite && doc.lastSyncedModifiedTime) {
             const remoteMeta = await DriveAPI.getFileMeta(token, doc.driveDocId);
             if (remoteMeta.modifiedTime && remoteMeta.modifiedTime !== doc.lastSyncedModifiedTime) {
-              // External edit detected! Fetch remote HTML & pause save
               const remoteHtml = await DriveAPI.exportDocHtml(token, doc.driveDocId);
               setSyncStatus('conflict');
               setSyncMessage(`Conflict detected on "${doc.title}"`);
@@ -1202,7 +1475,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
             }
           }
 
-          // 2. PATCH the exact same Google Doc in place (preserves URL + Version History)
           const updated = await DriveAPI.updateGoogleDocInPlace(token, doc.driveDocId, doc.content, book.theme.sceneBreak);
           dirtyDocsRef.current.delete(doc.id);
 
@@ -1234,7 +1506,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         }
       }, [accessToken, showToast]);
 
-      // Debounced auto-save scheduler for doc edits
       const scheduleDocSync = useCallback((bookId, docId) => {
         const book = booksRef.current.find((b) => b.id === bookId);
         if (!accessToken || !book?.isDriveSynced) return;
@@ -1246,7 +1517,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         }, 2200);
       }, [accessToken, syncDocToDrive]);
 
-      // Debounced manifest save scheduler for binder/theme/metadata changes
       const scheduleManifestSync = useCallback((bookId) => {
         if (!accessToken) return;
         if (manifestTimerRef.current) clearTimeout(manifestTimerRef.current);
@@ -1256,7 +1526,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         }, 1200);
       }, [accessToken, syncBookJsonToDrive]);
 
-      // Ctrl/Cmd+S manual immediate save shortcut
       useEffect(() => {
         const onKeyDown = (e) => {
           if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -1278,25 +1547,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       // =======================================================================
       // 11. BROWSE & IMPORT REAL GOOGLE DRIVE BOOK FOLDER
       // =======================================================================
-
-      const openDriveFolderBrowser = async (tokenOverride = null, query = '') => {
-        const token = tokenOverride || accessToken;
-        if (!token) {
-          handleConnectGoogleDrive(false);
-          return;
-        }
-        setFolderBrowserOpen(true);
-        setPreviewImportFolder(null);
-        setLoadingFolders(true);
-        try {
-          const folders = await DriveAPI.listFolders(token, query);
-          setDriveFolders(folders);
-        } catch (err) {
-          showToast(err.message, 'error');
-        } finally {
-          setLoadingFolders(false);
-        }
-      };
 
       const handleInspectDriveFolder = async (folder) => {
         if (!accessToken) return;
@@ -1328,7 +1578,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         setBusyOverlay({ title: `Opening "${folder.name}" from Google Drive...`, detail: `Fetching ${files.length} Google Docs with native italics & formatting...` });
 
         try {
-          // 1. Load existing book.json if present
           let savedManifest = null;
           if (bookJsonFile) {
             try {
@@ -1343,7 +1592,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
             if (m.driveDocId) metaByDriveId[m.driveDocId] = m;
           });
 
-          // 2. Fetch every Google Doc as clean HTML in small parallel batches of 4
           const loadedDocs = [];
           for (let i = 0; i < files.length; i += 4) {
             const batch = files.slice(i, i + 4);
@@ -1406,7 +1654,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
             docs: loadedDocs
           };
 
-          // Save or create book.json inside the Drive folder
           if (!bookJsonFile) {
             setBusyOverlay({ title: 'Saving book.json...', detail: 'Writing binder order & theme manifest to your Drive folder...' });
             const savedJson = await DriveAPI.saveBookJson(accessToken, folder.id, null, buildBookJsonManifest(importedBook));
@@ -1466,9 +1713,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         try {
           await DriveAPI.renameFile(accessToken, activeDoc.driveDocId, activeDoc.title);
           scheduleManifestSync(activeBook.id);
-        } catch (e) {
-          // Silent fallback if rename fails
-        }
+        } catch (e) {}
       };
 
       const updateMetadata = useCallback((patch) => {
@@ -1479,7 +1724,12 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         updateActiveBook((b) => ({ ...b, theme: { ...b.theme, ...patch } }), true);
       }, [updateActiveBook]);
 
-      // + New Chapter (Creates a real Google Doc inside the Drive folder when connected!)
+      // Print-only theme updater: saves to book.json & switches live preview to Paperback Spread
+      const updatePrintTheme = useCallback((patch) => {
+        updateActiveBook((b) => ({ ...b, theme: { ...b.theme, ...patch } }), true);
+        setPreviewDevice('print');
+      }, [updateActiveBook]);
+
       const handleCreateChapter = async () => {
         const manuscriptDocs = activeBook.docs.filter((d) => d.section === 'manuscript');
         const nextNum = manuscriptDocs.length + 1;
@@ -1519,7 +1769,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
           return;
         }
 
-        // Local Demo Mode fallback
         const newId = `doc-ch-${Date.now()}`;
         const newDoc = {
           id: newId, section: 'manuscript', title, content: initialHtml, synopsis: '', notes: '',
@@ -1532,7 +1781,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         showToast(`Created "${title}" (local demo)`);
       };
 
-      // + New Book (Creates real Google Drive folder + starter Google Docs + book.json when connected!)
       const handleCreateNewBook = async (e) => {
         e.preventDefault();
         const title = newBookForm.title.trim() || 'Untitled Book';
@@ -1598,7 +1846,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
           return;
         }
 
-        // Local Demo Book fallback
         const id = `local-${Date.now()}`;
         const nowIso = new Date().toISOString();
         const docs = starterDefs.map((def, i) => ({
@@ -1641,7 +1888,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         reorderManuscript(docId, manuscript[targetIdx].id);
       };
 
-      // Conflict resolution actions (works for both real Drive conflicts & simulated conflicts)
       const resolveConflict = async (choice) => {
         if (!conflictModal) return;
         const { bookId, docId, localContent, remoteContent, remoteTime } = conflictModal;
@@ -1676,7 +1922,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
           }
           showToast('Merged both versions and synced to Drive', 'success');
         } else {
-          // Keep local & force overwrite Drive
           if (accessToken && activeBook.isDriveSynced) {
             await syncDocToDrive(bookId, docId, true);
           } else {
@@ -1778,6 +2023,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       const handleExportPrintPdf = () => {
         const trim = TRIM_SIZES[activeBook.theme.trimSize] || TRIM_SIZES['5.5x8.5'];
         const fontCss = FONT_MAP[activeBook.theme.fontFamily] || 'Georgia, serif';
+        const pt = getPrintTheme(activeBook.theme);
         const compiledDocs = [
           ...activeBook.docs.filter((d) => d.section === 'front' && d.includeInCompile),
           ...activeBook.docs.filter((d) => d.section === 'manuscript' && d.includeInCompile),
@@ -1791,43 +2037,69 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         }
 
         const pagesHtml = compiledDocs.map((doc) => {
-          const body = renderHtmlForPreview(doc.content, activeBook.theme.sceneBreak);
+          let body = renderHtmlForPreview(doc.content, activeBook.theme.sceneBreak);
+          if (doc.section === 'manuscript') {
+            body = applyPrintLeadIn(body, pt.printLeadIn);
+          }
+          const headerHtml = doc.section === 'manuscript'
+            ? renderPrintChapterHeaderHtml(doc.title, activeBook.theme, true)
+            : '';
           return `<section class="chapter-section ${doc.section === 'manuscript' ? 'manuscript-ch' : ''}">
-            ${doc.section === 'manuscript' ? `<h1 class="ch-title">${escapeXml(doc.title)}</h1>` : ''}
+            ${headerHtml}
             <div class="ch-body">${body}</div>
           </section>`;
         }).join('');
 
         const closeScriptTag = '<' + '/script>';
         const openScriptTag = '<script>';
+        const leftHeaderContent = pt.printRunningHeaderStyle === 'none'
+          ? '""'
+          : `"${escapeXml(pt.printRunningHeaderStyle === 'author-title' ? activeBook.metadata.author : activeBook.metadata.title)}"`;
+        const rightHeaderContent = pt.printRunningHeaderStyle === 'none'
+          ? '""'
+          : `"${escapeXml(activeBook.metadata.title)}"`;
+
+        const pageNumberCss = pt.printPageNumberPos === 'top-outer'
+          ? `@page :left { @top-left { content: counter(page); font-size: 9pt; color: #57534e; } } @page :right { @top-right { content: counter(page); font-size: 9pt; color: #57534e; } }`
+          : pt.printPageNumberPos === 'bottom-outer'
+          ? `@page :left { @bottom-left { content: counter(page); font-size: 9pt; color: #57534e; } } @page :right { @bottom-right { content: counter(page); font-size: 9pt; color: #57534e; } }`
+          : `@page { @bottom-center { content: counter(page); font-size: 9pt; color: #57534e; } }`;
 
         printWin.document.write(`<!DOCTYPE html>
 <html>
 <head>
   <title>${escapeXml(activeBook.metadata.title)} — AllTheWords Print (${trim.label})</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet" />
   <style>
-    @page { size: ${trim.widthIn}in ${trim.heightIn}in; margin-top: 0.75in; margin-bottom: 0.75in; }
-    @page :left { margin-left: 0.6in; margin-right: 0.85in; }
-    @page :right { margin-left: 0.85in; margin-right: 0.6in; }
-    body { font-family: ${fontCss}; font-size: 11pt; line-height: 1.55; color: #111; margin: 0; }
+    @page { size: ${trim.widthIn}in ${trim.heightIn}in; margin-top: 0.78in; margin-bottom: 0.78in; }
+    @page :left {
+      margin-left: 0.6in; margin-right: 0.85in;
+      @top-center { content: ${leftHeaderContent}; font-family: ${fontCss}; font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; color: #78716c; }
+    }
+    @page :right {
+      margin-left: 0.85in; margin-right: 0.6in;
+      @top-center { content: ${rightHeaderContent}; font-family: ${fontCss}; font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; color: #78716c; }
+    }
+    ${pageNumberCss}
+    body { font-family: ${fontCss}; font-size: 11pt; line-height: 1.55; color: #1c1917; margin: 0; }
     .banner { background: #0b0f14; color: #e2e8f0; padding: 12px 20px; font-family: sans-serif; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
     @media print { .banner { display: none; } }
-    .chapter-section { page-break-before: always; padding: 0.2in 0; }
-    .chapter-section:first-of-type { page-break-before: auto; }
-    .ch-title { text-align: ${activeBook.theme.headerStyle === 'minimal' ? 'left' : 'center'}; font-size: 19pt; margin: 1in 0 0.4in; font-weight: normal; }
+    .chapter-section { page-break-before: ${pt.printStartRecto ? 'right' : 'always'}; break-before: ${pt.printStartRecto ? 'right' : 'page'}; padding: 0.1in 0; }
+    .chapter-section:first-of-type { page-break-before: auto; break-before: auto; }
     .ch-body p { margin: 0 0 0.12in; text-indent: ${activeBook.theme.firstLineIndent ? '0.25in' : '0'}; text-align: justify; }
     .manuscript-ch .ch-body p:first-of-type { text-indent: 0; }
-    ${activeBook.theme.dropCaps ? `.manuscript-ch .ch-body p:first-of-type::first-letter { float: left; font-size: 3em; line-height: 0.85; padding-right: 6px; font-weight: bold; }` : ''}
+    .print-lead-caps { font-variant: small-caps; letter-spacing: 0.06em; font-size: 1.05em; }
+    ${pt.printLeadIn === 'dropcap' ? `.manuscript-ch .ch-body p:first-of-type::first-letter { float: left; font-size: 3.1em; line-height: 0.84; padding-right: 6px; padding-top: 2px; font-weight: bold; }` : ''}
     .scene-break { text-align: center !important; text-indent: 0 !important; margin: 0.25in 0 !important; letter-spacing: 0.2em; }
   </style>
 </head>
 <body>
   <div class="banner">
-    <span><strong>AllTheWords Print-Ready Layout (${trim.label})</strong> — Mirrored KDP gutters applied. Choose "Save as PDF".</span>
+    <span><strong>AllTheWords Print-Ready Layout (${trim.label})</strong> — ${PRINT_HEADER_STYLES[pt.printHeaderStyle]?.name || 'Custom'} headings &amp; mirrored KDP gutters applied. Choose "Save as PDF".</span>
     <button onclick="window.print()" style="background:${accent.primary};color:#0b0f14;border:none;padding:6px 14px;border-radius:6px;cursor:pointer;font-weight:bold;">Print / Save PDF</button>
   </div>
   ${pagesHtml}
-  ${openScriptTag}setTimeout(function(){ window.print(); }, 350);${closeScriptTag}
+  ${openScriptTag}setTimeout(function(){ window.print(); }, 450);${closeScriptTag}
 </body>
 </html>`);
         printWin.document.close();
@@ -2529,7 +2801,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                       </select>
                     </div>
                     <div>
-                      <label className={`block text-[11px] mb-1 ${textMuted}`}>Chapter Header</label>
+                      <label className={`block text-[11px] mb-1 ${textMuted}`}>EPUB Chapter Header</label>
                       <select value={activeBook.theme.headerStyle} onChange={(e) => updateTheme({ headerStyle: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
                         <option value="classic">Centered Classic</option>
                         <option value="minimal">Minimalist Left</option>
@@ -2561,7 +2833,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                   <div className="flex items-center justify-between pt-1">
                     <label className="flex items-center gap-2 text-xs cursor-pointer">
                       <input type="checkbox" checked={activeBook.theme.dropCaps} onChange={(e) => updateTheme({ dropCaps: e.target.checked })} style={{ accentColor: accent.primary }} />
-                      <span>Drop Caps</span>
+                      <span>EPUB Drop Caps</span>
                     </label>
                     <label className="flex items-center gap-2 text-xs cursor-pointer">
                       <input type="checkbox" checked={activeBook.theme.firstLineIndent} onChange={(e) => updateTheme({ firstLineIndent: e.target.checked })} style={{ accentColor: accent.primary }} />
@@ -2570,35 +2842,149 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                   </div>
                 </div>
 
-                {/* Trim Sizes */}
-                <div className="space-y-3 pt-3 border-t border-[#243041]">
-                  <h3 className="text-xs font-bold uppercase tracking-wider opacity-75">KDP Print Trim Size</h3>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {Object.entries(TRIM_SIZES).map(([key, t]) => {
-                      const sel = activeBook.theme.trimSize === key;
-                      return (
-                        <button
-                          key={key}
-                          onClick={() => updateTheme({ trimSize: key })}
-                          style={sel ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined}
-                          className={`py-2 px-1.5 rounded-lg text-xs font-semibold border text-center transition ${!sel ? surfaceCard : ''}`}
-                        >
-                          {t.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <label className="flex items-center gap-2 text-xs cursor-pointer">
-                      <input type="checkbox" checked={activeBook.theme.showGutterGuides} onChange={(e) => updateTheme({ showGutterGuides: e.target.checked })} style={{ accentColor: accent.primary }} />
-                      <span>Mirrored Gutters</span>
-                    </label>
-                    <label className="flex items-center gap-2 text-xs cursor-pointer">
-                      <input type="checkbox" checked={activeBook.theme.showRunningHeaders} onChange={(e) => updateTheme({ showRunningHeaders: e.target.checked })} style={{ accentColor: accent.primary }} />
-                      <span>Running Headers</span>
-                    </label>
-                  </div>
-                </div>
+                {/* Print Paperback Styling Studio (Print Only — EPUB Stays Clean) */}
+                {(() => {
+                  const pt = getPrintTheme(activeBook.theme);
+                  return (
+                    <div className="space-y-3.5 pt-3 border-t border-[#243041]">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wider opacity-85">Print Paperback Styling</h3>
+                        <span style={{ backgroundColor: accent.tint, color: accent.bright, borderColor: accent.border }} className="text-[10px] px-2 py-0.5 rounded-full border font-semibold">
+                          Print Only · EPUB Safe
+                        </span>
+                      </div>
+
+                      <div>
+                        <label className={`block text-[11px] mb-1 ${textMuted}`}>KDP Trim Size</label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {Object.entries(TRIM_SIZES).map(([key, t]) => {
+                            const sel = activeBook.theme.trimSize === key;
+                            return (
+                              <button
+                                key={key}
+                                onClick={() => updatePrintTheme({ trimSize: key })}
+                                style={sel ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined}
+                                className={`py-1.5 px-1.5 rounded-lg text-xs font-semibold border text-center transition ${!sel ? surfaceCard : ''}`}
+                              >
+                                {t.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className={`block text-[11px] mb-1.5 ${textMuted}`}>Print Chapter Heading Design</label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {Object.entries(PRINT_HEADER_STYLES).map(([key, styleInfo]) => {
+                            const sel = pt.printHeaderStyle === key;
+                            return (
+                              <button
+                                key={key}
+                                onClick={() => updatePrintTheme({ printHeaderStyle: key })}
+                                style={sel ? { borderColor: accent.primary, backgroundColor: accent.tint } : undefined}
+                                className={`p-2 rounded-xl border text-left transition ${!sel ? surfaceCard : ''}`}
+                              >
+                                <div className="text-[11px] font-bold leading-tight" style={sel ? { color: accent.bright } : undefined}>{styleInfo.name}</div>
+                                <div className={`text-[10px] mt-0.5 leading-snug ${textMuted}`}>{styleInfo.desc}</div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Chapter Numbering</label>
+                          <select value={pt.printNumberFormat} onChange={(e) => updatePrintTheme({ printNumberFormat: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            <option value="spelled">Chapter One</option>
+                            <option value="roman">Chapter I</option>
+                            <option value="arabic">Chapter 1</option>
+                            <option value="numeral-only">01 (Numeral Only)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Heading Flourish</label>
+                          <select value={pt.printHeadingOrnament} onChange={(e) => updatePrintTheme({ printHeadingOrnament: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            {Object.entries(PRINT_ORNAMENTS).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Heading Title Style</label>
+                          <select value={pt.printTitleStyle} onChange={(e) => updatePrintTheme({ printTitleStyle: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            <option value="italic">Literary Italic</option>
+                            <option value="regular">Classic Serif</option>
+                            <option value="smallcaps">Small Caps</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Top Page Drop (Sink)</label>
+                          <select value={pt.printHeaderSink} onChange={(e) => updatePrintTheme({ printHeaderSink: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            <option value="compact">Compact (0.45")</option>
+                            <option value="standard">Standard (0.95")</option>
+                            <option value="dramatic">Dramatic (1.45")</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className={`block text-[11px] mb-1 ${textMuted}`}>Opening Paragraph Lead-In</label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[
+                            { id: 'dropcap', label: 'Drop Cap' },
+                            { id: 'smallcaps', label: 'Small Caps' },
+                            { id: 'none', label: 'Clean Flush' }
+                          ].map((opt) => {
+                            const sel = pt.printLeadIn === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                onClick={() => updatePrintTheme({ printLeadIn: opt.id })}
+                                style={sel ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined}
+                                className={`py-1.5 px-1.5 rounded-lg text-[11px] font-semibold border transition ${!sel ? surfaceCard : ''}`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Running Header</label>
+                          <select value={pt.printRunningHeaderStyle} onChange={(e) => updatePrintTheme({ printRunningHeaderStyle: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            <option value="author-title">Author / Book</option>
+                            <option value="title-chapter">Book / Chapter</option>
+                            <option value="none">No Headers</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Page Numbers</label>
+                          <select value={pt.printPageNumberPos} onChange={(e) => updatePrintTheme({ printPageNumberPos: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            <option value="bottom-center">Bottom Center</option>
+                            <option value="bottom-outer">Bottom Outer</option>
+                            <option value="top-outer">Top Outer</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 pt-0.5">
+                        <label className="flex items-center gap-2 text-xs cursor-pointer">
+                          <input type="checkbox" checked={activeBook.theme.showGutterGuides} onChange={(e) => updatePrintTheme({ showGutterGuides: e.target.checked })} style={{ accentColor: accent.primary }} />
+                          <span>Show Mirrored Inner Gutter Guides</span>
+                        </label>
+                        <label className="flex items-center gap-2 text-xs cursor-pointer">
+                          <input type="checkbox" checked={pt.printStartRecto} onChange={(e) => updatePrintTheme({ printStartRecto: e.target.checked })} style={{ accentColor: accent.primary }} />
+                          <span>Start Chapters on Right-Hand Page (Recto PDF)</span>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Cover */}
                 <div className="space-y-2.5 pt-3 border-t border-[#243041]">
@@ -2737,29 +3123,61 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
 
                   {previewDevice === 'print' && currentPreviewDoc && (() => {
                     const trim = TRIM_SIZES[activeBook.theme.trimSize] || TRIM_SIZES['5.5x8.5'];
+                    const pt = getPrintTheme(activeBook.theme);
                     const spread = splitForPrintSpread(currentPreviewDoc.content);
+                    const leftBodyHtml = currentPreviewDoc.section === 'manuscript'
+                      ? applyPrintLeadIn(spread.left, pt.printLeadIn)
+                      : spread.left;
                     const leftPageNum = (currentPreviewIdx + 1) * 2;
+                    const rightPageNum = leftPageNum + 1;
                     const pageWidth = Math.round(350 * (trim.aspect / (5.5 / 8.5)));
+                    const parsedChap = parseChapterTitle(currentPreviewDoc.title);
+                    const leftHeaderText = pt.printRunningHeaderStyle === 'none'
+                      ? ''
+                      : pt.printRunningHeaderStyle === 'author-title'
+                      ? activeBook.metadata.author
+                      : activeBook.metadata.title;
+                    const rightHeaderText = pt.printRunningHeaderStyle === 'none'
+                      ? ''
+                      : pt.printRunningHeaderStyle === 'author-title'
+                      ? activeBook.metadata.title
+                      : (parsedChap.name || currentPreviewDoc.title);
+
                     return (
                       <div className="flex flex-col items-center gap-3 max-w-full overflow-x-auto py-2">
-                        <div className={`text-xs font-medium ${textMuted}`}>
-                          KDP Paperback Trim: <strong className="text-current">{trim.label}</strong> ({trim.desc}) · Mirrored Inner Gutter Margins
+                        <div className={`text-xs font-medium text-center ${textMuted}`}>
+                          KDP Paperback Trim: <strong className="text-current">{trim.label}</strong> · Heading: <strong className="text-current">{PRINT_HEADER_STYLES[pt.printHeaderStyle]?.name}</strong>
+                          <span className="ml-2 text-[11px] opacity-75">(Print-only styling · EPUB 3 stays clean)</span>
                         </div>
                         <div className="flex shadow-2xl rounded-sm overflow-hidden border border-slate-700 bg-[#FBF9F4] text-stone-900">
+                          {/* VERSO (Left Page) */}
                           <div style={{ width: `${pageWidth}px`, height: '520px', fontFamily: FONT_MAP[activeBook.theme.fontFamily] }} className="relative flex flex-col justify-between pl-8 pr-12 py-7 border-r border-stone-300 bg-gradient-to-r from-[#FBF9F4] via-[#FBF9F4] to-stone-200/60">
                             {activeBook.theme.showGutterGuides && <div style={{ borderColor: accent.primary }} className="pointer-events-none absolute inset-y-6 left-6 right-10 border border-dashed opacity-45" />}
-                            <div className="text-[9px] uppercase tracking-widest text-stone-400 text-center">{activeBook.theme.showRunningHeaders ? activeBook.metadata.author : ''}</div>
-                            <div className={`flex-1 overflow-hidden text-[11.5px] leading-[1.58] mt-3 preview-prose ${activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''} ${activeBook.theme.dropCaps && currentPreviewDoc.section === 'manuscript' ? 'preview-dropcap' : ''}`}>
-                              {currentPreviewDoc.section === 'manuscript' && <h2 className={`text-base font-bold mb-4 ${activeBook.theme.headerStyle === 'minimal' ? 'text-left' : 'text-center'}`}>{currentPreviewDoc.title}</h2>}
-                              <div dangerouslySetInnerHTML={{ __html: spread.left }} />
+                            <div className="relative flex items-center justify-center min-h-[14px]">
+                              {pt.printPageNumberPos === 'top-outer' && <span className="absolute left-0 text-[9.5px] text-stone-500">{leftPageNum}</span>}
+                              <span className="text-[8.5px] uppercase tracking-widest text-stone-400 truncate max-w-[82%]">{leftHeaderText}</span>
                             </div>
-                            <div className="text-[10px] text-stone-500 mt-2 text-center">{leftPageNum}</div>
+                            <div className={`flex-1 overflow-hidden text-[11.5px] leading-[1.58] mt-2 preview-prose ${activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''} ${pt.printLeadIn === 'dropcap' && currentPreviewDoc.section === 'manuscript' ? 'preview-print-dropcap' : ''}`}>
+                              {currentPreviewDoc.section === 'manuscript' && (
+                                <div dangerouslySetInnerHTML={{ __html: renderPrintChapterHeaderHtml(currentPreviewDoc.title, activeBook.theme, false) }} />
+                              )}
+                              <div dangerouslySetInnerHTML={{ __html: leftBodyHtml }} />
+                            </div>
+                            <div className={`text-[10px] text-stone-500 mt-2 min-h-[14px] ${pt.printPageNumberPos === 'bottom-outer' ? 'text-left' : 'text-center'}`}>
+                              {pt.printPageNumberPos !== 'top-outer' ? leftPageNum : ''}
+                            </div>
                           </div>
+                          {/* RECTO (Right Page) */}
                           <div style={{ width: `${pageWidth}px`, height: '520px', fontFamily: FONT_MAP[activeBook.theme.fontFamily] }} className="relative flex flex-col justify-between pl-12 pr-8 py-7 bg-gradient-to-l from-[#FBF9F4] via-[#FBF9F4] to-stone-200/60">
                             {activeBook.theme.showGutterGuides && <div style={{ borderColor: accent.primary }} className="pointer-events-none absolute inset-y-6 left-10 right-6 border border-dashed opacity-45" />}
-                            <div className="text-[9px] uppercase tracking-widest text-stone-400 text-center truncate">{activeBook.theme.showRunningHeaders ? activeBook.metadata.title : ''}</div>
-                            <div className={`flex-1 overflow-hidden text-[11.5px] leading-[1.58] mt-3 preview-prose ${activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''}`} dangerouslySetInnerHTML={{ __html: spread.right }} />
-                            <div className="text-[10px] text-stone-500 mt-2 text-center">{leftPageNum + 1}</div>
+                            <div className="relative flex items-center justify-center min-h-[14px]">
+                              <span className="text-[8.5px] uppercase tracking-widest text-stone-400 truncate max-w-[82%]">{rightHeaderText}</span>
+                              {pt.printPageNumberPos === 'top-outer' && <span className="absolute right-0 text-[9.5px] text-stone-500">{rightPageNum}</span>}
+                            </div>
+                            <div className={`flex-1 overflow-hidden text-[11.5px] leading-[1.58] mt-2 preview-prose ${activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''}`} dangerouslySetInnerHTML={{ __html: spread.right }} />
+                            <div className={`text-[10px] text-stone-500 mt-2 min-h-[14px] ${pt.printPageNumberPos === 'bottom-outer' ? 'text-right' : 'text-center'}`}>
+                              {pt.printPageNumberPos !== 'top-outer' ? rightPageNum : ''}
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -2995,7 +3413,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                     </div>
                   )}
 
-                  {/* Current Origin Helper for Google Cloud Console */}
                   <div style={{ borderColor: accent.border, backgroundColor: accent.tint }} className="p-4 rounded-xl border space-y-2">
                     <div className="text-xs font-bold" style={{ color: accent.bright }}>Google Cloud Authorized Origin</div>
                     <p className="text-[11px] opacity-85">
@@ -3015,7 +3432,6 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                     </div>
                   </div>
 
-                  {/* OAuth Client ID Input */}
                   <div className="space-y-1.5">
                     <label className={`block text-[11px] font-semibold uppercase tracking-wider ${textMuted}`}>Google OAuth Client ID</label>
                     <input
