@@ -63,6 +63,7 @@
 
     const DEFAULT_GOOGLE_CLIENT_ID = '230489946515-ivc3b4tlq4t9q96790p1id3jnsofuffr.apps.googleusercontent.com';
     const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+    const ROOT_FOLDER_NAME = 'AllTheWords';
     const STORAGE_KEY_BOOKS = 'allthewords_live_books_v1';
     const STORAGE_KEY_CLIENT_ID = 'allthewords_google_client_id';
     const STORAGE_KEY_PREFS = 'allthewords_ui_prefs_v1';
@@ -718,13 +719,34 @@
         return data.user || {};
       },
 
-      async listFolders(token, searchQuery = '') {
+      async findOrCreateRootFolder(token, folderName = ROOT_FOLDER_NAME) {
+        const safeName = folderName.replace(/'/g, "\\'");
+        const rootQuery = `mimeType='application/vnd.google-apps.folder' and name='${safeName}' and 'root' in parents and trashed=false`;
+        const rootUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(rootQuery)}&fields=files(id,name,modifiedTime,webViewLink)&orderBy=createdTime asc&pageSize=1`;
+        const rootRes = await this.request(rootUrl, token);
+        const rootData = await rootRes.json();
+        if (rootData.files?.length) return { ...rootData.files[0], created: false };
+
+        const anyQuery = `mimeType='application/vnd.google-apps.folder' and name='${safeName}' and trashed=false`;
+        const anyUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(anyQuery)}&fields=files(id,name,modifiedTime,webViewLink)&orderBy=createdTime asc&pageSize=1`;
+        const anyRes = await this.request(anyUrl, token);
+        const anyData = await anyRes.json();
+        if (anyData.files?.length) return { ...anyData.files[0], created: false };
+
+        const created = await this.createFolder(token, folderName, 'root');
+        return { ...created, created: true };
+      },
+
+      async listFolders(token, searchQuery = '', parentFolderId = null) {
         let q = "mimeType='application/vnd.google-apps.folder' and trashed=false";
+        if (parentFolderId) {
+          q += ` and '${parentFolderId}' in parents`;
+        }
         if (searchQuery.trim()) {
           const safe = searchQuery.trim().replace(/'/g, "\\'");
           q += ` and name contains '${safe}'`;
         }
-        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc&pageSize=60`;
+        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,modifiedTime,webViewLink)&orderBy=modifiedTime desc&pageSize=60`;
         const res = await this.request(url, token);
         const data = await res.json();
         return data.files || [];
@@ -757,17 +779,19 @@
         return res.json();
       },
 
-      async createFolder(token, name) {
+      async createFolder(token, name, parentFolderId = null) {
+        const metadata = {
+          name,
+          mimeType: 'application/vnd.google-apps.folder',
+          ...(parentFolderId ? { parents: [parentFolderId] } : {})
+        };
         const res = await this.request(
-          'https://www.googleapis.com/drive/v3/files?fields=id,name,modifiedTime',
+          'https://www.googleapis.com/drive/v3/files?fields=id,name,modifiedTime,webViewLink',
           token,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              name,
-              mimeType: 'application/vnd.google-apps.folder'
-            })
+            body: JSON.stringify(metadata)
           }
         );
         return res.json();
@@ -1256,6 +1280,9 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       });
       const [accessToken, setAccessToken] = useState(null);
       const [driveUser, setDriveUser] = useState(null);
+      const [rootFolder, setRootFolder] = useState(null);
+      const rootFolderRef = useRef(null);
+      rootFolderRef.current = rootFolder;
       const [syncStatus, setSyncStatus] = useState('local'); // 'local' | 'saved' | 'dirty' | 'saving' | 'conflict' | 'error'
       const [syncMessage, setSyncMessage] = useState('');
       const [busyOverlay, setBusyOverlay] = useState(null);
@@ -1336,7 +1363,17 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
       // 10. GOOGLE IDENTITY SERVICES (OAUTH) & DRIVE SYNC ENGINE
       // =======================================================================
 
-      const openDriveFolderBrowser = async (tokenOverride = null, query = '') => {
+      const ensureRootFolder = useCallback(async (tokenOverride = null) => {
+        const token = tokenOverride || accessToken;
+        if (!token) return null;
+        if (rootFolderRef.current?.id) return rootFolderRef.current;
+        const folder = await DriveAPI.findOrCreateRootFolder(token, ROOT_FOLDER_NAME);
+        setRootFolder(folder);
+        rootFolderRef.current = folder;
+        return folder;
+      }, [accessToken]);
+
+      const openDriveFolderBrowser = async (tokenOverride = null, query = '', homeFolderOverride = null) => {
         const token = tokenOverride || accessToken;
         if (!token) {
           handleConnectGoogleDrive(false);
@@ -1346,7 +1383,8 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         setPreviewImportFolder(null);
         setLoadingFolders(true);
         try {
-          const folders = await DriveAPI.listFolders(token, query);
+          const homeFolder = homeFolderOverride || (await ensureRootFolder(token));
+          const folders = await DriveAPI.listFolders(token, query, homeFolder?.id || null);
           setDriveFolders(folders);
         } catch (err) {
           showToast(err.message, 'error');
@@ -1380,9 +1418,13 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                 if (!newBookForm.author && user.displayName) {
                   setNewBookForm((f) => ({ ...f, author: user.displayName }));
                 }
-                showToast(`Connected to Google Drive as ${user.emailAddress || user.displayName}`, 'success');
+                const homeFolder = await ensureRootFolder(token);
+                const folderNote = homeFolder?.created
+                  ? `Created "${ROOT_FOLDER_NAME}/" folder`
+                  : `Using "${ROOT_FOLDER_NAME}/" folder`;
+                showToast(`Connected as ${user.emailAddress || user.displayName} · ${folderNote}`, 'success');
                 if (!activeBook.isDriveSynced) {
-                  openDriveFolderBrowser(token);
+                  openDriveFolderBrowser(token, '', homeFolder);
                 }
               } catch (err) {
                 showToast('Connected to Google Drive!', 'success');
@@ -1394,7 +1436,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
           showToast(`OAuth initialization error: ${err.message}`, 'error');
           setDriveDrawerOpen(true);
         }
-      }, [googleClientId, activeBook.isDriveSynced, showToast, newBookForm.author]);
+      }, [googleClientId, activeBook.isDriveSynced, showToast, newBookForm.author, ensureRootFolder]);
 
       const handleSignOutDrive = () => {
         if (accessToken && window.google?.accounts?.oauth2) {
@@ -1402,6 +1444,8 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         }
         setAccessToken(null);
         setDriveUser(null);
+        setRootFolder(null);
+        rootFolderRef.current = null;
         setSyncStatus('local');
         setDriveDrawerOpen(false);
         showToast('Disconnected from Google Drive');
@@ -1631,7 +1675,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
             id: `drive-${folder.id}`,
             isDriveSynced: true,
             driveFolderId: folder.id,
-            driveFolderName: `${folder.name}/`,
+            driveFolderName: `${ROOT_FOLDER_NAME}/${folder.name}/`,
             bookJsonFileId: bookJsonFile?.id || null,
             metadata: {
               title: savedManifest?.metadata?.title || folder.name,
@@ -1797,9 +1841,10 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
         ];
 
         if (accessToken) {
-          setBusyOverlay({ title: `Creating "${title}" in Google Drive...`, detail: 'Building folder, starter Google Docs, Story Bible & book.json...' });
+          setBusyOverlay({ title: `Creating "${title}" in ${ROOT_FOLDER_NAME}/...`, detail: `Creating book folder inside ${ROOT_FOLDER_NAME}/, starter Google Docs, Story Bible & book.json...` });
           try {
-            const folder = await DriveAPI.createFolder(accessToken, title);
+            const homeFolder = await ensureRootFolder(accessToken);
+            const folder = await DriveAPI.createFolder(accessToken, title, homeFolder?.id || null);
             const docs = [];
             for (const def of starterDefs) {
               const created = await DriveAPI.createGoogleDoc(accessToken, folder.id, def.title, def.html);
@@ -1824,7 +1869,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
               id: `drive-${folder.id}`,
               isDriveSynced: true,
               driveFolderId: folder.id,
-              driveFolderName: `${folder.name}/`,
+              driveFolderName: `${ROOT_FOLDER_NAME}/${folder.name}/`,
               bookJsonFileId: null,
               metadata: { title, subtitle, author, copyrightYear: String(new Date().getFullYear()), isbn: '', bookWordTarget: 65000, coverType: accentKey, customCoverDataUrl: '' },
               theme: { preset: 'sonoma', ...THEME_PRESETS.sonoma, trimSize: '5.5x8.5', showGutterGuides: true, showRunningHeaders: true },
@@ -1837,7 +1882,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
             setActiveBookId(newBook.id);
             setActiveDocId(docs.find((d) => d.section === 'manuscript')?.id);
             setSyncStatus('saved');
-            showToast(`Created Drive folder "${title}/" + 5 Google Docs + book.json!`, 'success');
+            showToast(`Created "${ROOT_FOLDER_NAME}/${title}/" + 5 Google Docs + book.json!`, 'success');
           } catch (err) {
             showToast(`Failed to create book in Drive: ${err.message}`, 'error');
           } finally {
@@ -2328,7 +2373,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
               <button
                 onClick={() => openDriveFolderBrowser()}
                 className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${surfaceCard}`}
-                title="Open Existing Google Drive Book Folder"
+                title={`Open Book Folder from My Drive / ${ROOT_FOLDER_NAME}/`}
               >
                 <Icon name="folderInput" className="w-3.5 h-3.5" style={{ color: accent.bright }} />
                 <span className="hidden lg:inline">Open Folder</span>
@@ -2337,7 +2382,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
               <button
                 onClick={() => setNewBookModalOpen(true)}
                 className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${surfaceCard}`}
-                title="Create New Book & Google Drive Folder"
+                title={`Create New Book inside My Drive / ${ROOT_FOLDER_NAME}/`}
               >
                 <Icon name="folderPlus" className="w-3.5 h-3.5" style={{ color: accent.bright }} />
                 <span className="hidden lg:inline">+ Book</span>
@@ -3305,13 +3350,40 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                 <div className="flex items-center justify-between">
                   <h3 className="font-serif text-lg font-bold flex items-center gap-2">
                     <Icon name="folderInput" className="w-5 h-5" style={{ color: accent.bright }} />
-                    {previewImportFolder ? `Auto-Sort Preview: ${previewImportFolder.folder.name}` : 'Open Google Drive Book Folder'}
+                    {previewImportFolder ? `Auto-Sort Preview: ${previewImportFolder.folder.name}` : `Open Book from ${ROOT_FOLDER_NAME}/`}
                   </h3>
                   <button onClick={() => setFolderBrowserOpen(false)} className="p-1 rounded hover:bg-white/10"><Icon name="x" /></button>
                 </div>
 
                 {!previewImportFolder ? (
                   <>
+                    <div style={{ borderColor: accent.border, backgroundColor: accent.tint }} className="px-3.5 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="flex items-center gap-1.5 font-semibold" style={{ color: accent.bright }}>
+                        <Icon name="folder" className="w-3.5 h-3.5 shrink-0" />
+                        <span>My Drive / {ROOT_FOLDER_NAME}/</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openDriveFolderBrowser(accessToken, folderSearch)}
+                          className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold hover:opacity-90 ${surfaceCard}`}
+                        >
+                          <Icon name="refresh" className={`w-3 h-3 ${loadingFolders ? 'animate-spin' : ''}`} /> Refresh
+                        </button>
+                        {rootFolder?.id && (
+                          <a
+                            href={rootFolder.webViewLink || `https://drive.google.com/drive/folders/${rootFolder.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold hover:opacity-90 ${surfaceCard}`}
+                          >
+                            <span>Open in Drive</span>
+                            <Icon name="externalLink" className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
                     <form
                       onSubmit={(e) => { e.preventDefault(); openDriveFolderBrowser(accessToken, folderSearch); }}
                       className="flex gap-2"
@@ -3320,7 +3392,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                         type="text"
                         value={folderSearch}
                         onChange={(e) => setFolderSearch(e.target.value)}
-                        placeholder="Search your Drive folders (e.g., Golden Child)..."
+                        placeholder={`Filter books inside ${ROOT_FOLDER_NAME}/ (e.g., Golden Child)...`}
                         className={`flex-1 px-3 py-2 rounded-xl text-xs border outline-none ${inputStyle}`}
                       />
                       <button type="submit" style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="px-4 py-2 rounded-xl text-xs font-bold">
@@ -3329,9 +3401,26 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                     </form>
 
                     <div className="flex-1 overflow-y-auto space-y-1.5 min-h-[240px]">
-                      {loadingFolders && <div className={`text-xs text-center py-10 ${textMuted}`}>Scanning your Google Drive folders...</div>}
+                      {loadingFolders && <div className={`text-xs text-center py-10 ${textMuted}`}>Scanning My Drive / {ROOT_FOLDER_NAME}/...</div>}
                       {!loadingFolders && driveFolders.length === 0 && (
-                        <div className={`text-xs text-center py-10 ${textMuted}`}>No matching folders found in Google Drive.</div>
+                        <div className={`text-xs text-center py-8 px-4 space-y-3 ${textMuted}`}>
+                          <p>
+                            {folderSearch.trim()
+                              ? `No matching book folders inside ${ROOT_FOLDER_NAME}/.`
+                              : `No book folders found inside My Drive / ${ROOT_FOLDER_NAME}/ yet.`}
+                          </p>
+                          <p className="text-[11px] opacity-80">
+                            Drag any existing book folder (like <strong>Golden Child</strong>) into <strong>My Drive / {ROOT_FOLDER_NAME}</strong> in Google Drive and click <strong>Refresh</strong>, or start a new book below.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => { setFolderBrowserOpen(false); setNewBookModalOpen(true); }}
+                            style={{ backgroundColor: accent.primary, color: '#0b0f14' }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold hover:opacity-90"
+                          >
+                            <Icon name="folderPlus" className="w-3.5 h-3.5" /> Create New Book in {ROOT_FOLDER_NAME}/
+                          </button>
+                        </div>
                       )}
                       {!loadingFolders && driveFolders.map((folder) => (
                         <button
@@ -3353,7 +3442,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                 ) : (
                   <>
                     <p className={`text-xs ${textMuted}`}>
-                      Found <strong>{previewImportFolder.files.length} Google Docs</strong> in <strong>/{previewImportFolder.folder.name}/</strong>
+                      Found <strong>{previewImportFolder.files.length} Google Docs</strong> in <strong>/{ROOT_FOLDER_NAME}/{previewImportFolder.folder.name}/</strong>
                       {previewImportFolder.bookJsonFile ? ' · Existing book.json detected (will restore binder order).' : ' · Auto-sorted below (will generate book.json).'}
                     </p>
                     <div className="flex-1 overflow-y-auto space-y-1.5 min-h-[220px]">
@@ -3407,7 +3496,24 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                   {driveUser && (
                     <div className={`p-3.5 rounded-xl border space-y-2 text-xs ${surfaceCard}`}>
                       <div className="flex justify-between"><span className={textMuted}>Signed in as:</span><span className="font-semibold">{driveUser.emailAddress}</span></div>
-                      <div className="flex justify-between"><span className={textMuted}>Book Folder:</span><span className="font-semibold">{activeBook.driveFolderName}</span></div>
+                      <div className="flex justify-between items-center gap-2">
+                        <span className={textMuted}>Home Folder:</span>
+                        {rootFolder?.id ? (
+                          <a
+                            href={rootFolder.webViewLink || `https://drive.google.com/drive/folders/${rootFolder.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ color: accent.bright }}
+                            className="font-semibold hover:underline flex items-center gap-1"
+                          >
+                            <span>My Drive / {ROOT_FOLDER_NAME}/</span>
+                            <Icon name="externalLink" className="w-3 h-3" />
+                          </a>
+                        ) : (
+                          <span className="font-semibold">My Drive / {ROOT_FOLDER_NAME}/</span>
+                        )}
+                      </div>
+                      <div className="flex justify-between"><span className={textMuted}>Book Folder:</span><span className="font-semibold truncate max-w-[200px]">{activeBook.driveFolderName}</span></div>
                       <div className="flex justify-between"><span className={textMuted}>Active Doc:</span><span className="font-semibold truncate max-w-[190px]">{activeDoc?.title}</span></div>
                       <div className="flex justify-between"><span className={textMuted}>Last Synced:</span><span className="font-mono text-[10px]">{activeDoc?.lastSyncedModifiedTime ? new Date(activeDoc.lastSyncedModifiedTime).toLocaleTimeString() : 'Local only'}</span></div>
                     </div>
@@ -3514,7 +3620,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                   <button type="button" onClick={() => setNewBookModalOpen(false)}><Icon name="x" /></button>
                 </div>
                 <p className={`text-xs ${textMuted}`}>
-                  Automatically creates a book folder, Title &amp; Copyright pages, Chapter 1, Story Bible, Back Matter, and <code>book.json</code>.
+                  Automatically creates a book folder{accessToken ? <> inside <strong>My Drive / {ROOT_FOLDER_NAME}/</strong></> : ''}, Title &amp; Copyright pages, Chapter 1, Story Bible, Back Matter, and <code>book.json</code>.
                 </p>
                 <div className="space-y-3">
                   <div>
