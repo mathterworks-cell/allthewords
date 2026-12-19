@@ -1,0 +1,3157 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AllTheWords — Indie Author Writing, Formatting &amp; KDP Studio</title>
+
+  <!-- Fonts (gracefully falls back to Georgia / system sans offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- React 18 + ReactDOM + Babel Standalone (Cloudflare CDN for zero-build hosting) -->
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+  <!-- Google Identity Services (Client-Side OAuth 2.0 for Google Drive) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+  <style>
+    html, body, #root { height: 100%; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .font-serif { font-family: 'EB Garamond', Georgia, Cambria, serif; }
+    .atw-editor { outline: none; min-height: 58vh; font-size: 1.08rem; line-height: 1.85; }
+    .atw-editor p { margin-bottom: 1.05rem; }
+    .atw-editor em, .atw-editor i { font-style: italic; }
+    .atw-editor strong, .atw-editor b { font-weight: 700; }
+    .atw-editor u { text-decoration: underline; }
+    .atw-editor h1, .atw-editor h2 { font-size: 1.45rem; font-weight: 700; margin: 1.3rem 0 0.65rem; }
+    .atw-editor h3 { font-size: 1.2rem; font-weight: 700; margin: 1.1rem 0 0.5rem; }
+    .atw-editor blockquote { border-left: 3px solid var(--accent-primary); padding-left: 1rem; margin: 1.1rem 0; font-style: italic; opacity: 0.9; }
+    .atw-editor a { color: var(--accent-bright); text-decoration: underline; }
+    .atw-editor .scene-break { text-align: center; margin: 1.75rem 0; letter-spacing: 0.32em; color: var(--accent-bright); font-size: 1rem; user-select: none; opacity: 0.88; }
+    .preview-prose p { margin-bottom: 0.65em; }
+    .preview-prose em, .preview-prose i { font-style: italic; }
+    .preview-prose strong, .preview-prose b { font-weight: 700; }
+    .preview-indent p { text-indent: 1.4em; margin-bottom: 0.35em; }
+    .preview-indent p:first-of-type { text-indent: 0; }
+    .preview-dropcap p:first-of-type::first-letter {
+      float: left; font-size: 3.1em; line-height: 0.82; padding-right: 0.12em; padding-top: 0.05em; font-weight: 700; color: var(--accent-primary);
+    }
+    .preview-prose .scene-break { text-align: center; text-indent: 0 !important; margin: 1.15em 0; letter-spacing: 0.25em; opacity: 0.78; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(139, 155, 180, 0.26); border-radius: 999px; }
+  </style>
+</head>
+<body class="bg-[#0b0f14] text-slate-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+    // =========================================================================
+    // 1. CONFIGURATION, ACCENTS & TYPOGRAPHY CONSTANTS
+    // =========================================================================
+
+    const DEFAULT_GOOGLE_CLIENT_ID = '230489946515-ivc3b4tlq4t9q96790p1id3jnsofuffr.apps.googleusercontent.com';
+    const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+    const STORAGE_KEY_BOOKS = 'allthewords_live_books_v1';
+    const STORAGE_KEY_CLIENT_ID = 'allthewords_google_client_id';
+    const STORAGE_KEY_PREFS = 'allthewords_ui_prefs_v1';
+
+    const ACCENTS = {
+      teal: {
+        id: 'teal',
+        name: 'Teal (Blue-Green)',
+        primary: '#14b8a6',
+        bright: '#2dd4bf',
+        tint: 'rgba(20, 184, 166, 0.14)',
+        border: 'rgba(45, 212, 191, 0.38)',
+        gradFrom: '#0f766e',
+        gradTo: '#06b6d4'
+      },
+      ember: {
+        id: 'ember',
+        name: 'Ember (Red-Orange)',
+        primary: '#f97316',
+        bright: '#fb923c',
+        tint: 'rgba(249, 115, 22, 0.14)',
+        border: 'rgba(251, 146, 60, 0.38)',
+        gradFrom: '#dc2626',
+        gradTo: '#f97316'
+      }
+    };
+
+    const FONT_MAP = {
+      Georgia: "Georgia, Cambria, 'Times New Roman', serif",
+      Garamond: "'EB Garamond', Garamond, 'Times New Roman', serif",
+      Palatino: "'Palatino Linotype', 'Book Antiqua', Palatino, serif",
+      Baskerville: "Baskerville, 'Baskerville Old Face', Georgia, serif",
+      'System Serif': "ui-serif, Georgia, Cambria, serif"
+    };
+
+    const THEME_PRESETS = {
+      sonoma: {
+        name: 'Sonoma Literary',
+        desc: 'Warm Georgia serif, centered headers, drop caps & star breaks',
+        fontFamily: 'Georgia',
+        headerStyle: 'classic',
+        dropCaps: true,
+        sceneBreak: '✦ ✦ ✦',
+        firstLineIndent: true
+      },
+      classic: {
+        name: 'Classic Novel',
+        desc: 'Timeless Garamond, ornate flourishes & fleuron dividers',
+        fontFamily: 'Garamond',
+        headerStyle: 'ornate',
+        dropCaps: true,
+        sceneBreak: '❦',
+        firstLineIndent: true
+      },
+      contemporary: {
+        name: 'Clean Contemporary',
+        desc: 'Minimalist left-aligned headers, crisp Baskerville, airy breaks',
+        fontFamily: 'Baskerville',
+        headerStyle: 'minimal',
+        dropCaps: false,
+        sceneBreak: '* * *',
+        firstLineIndent: false
+      },
+      editorial: {
+        name: 'Bold Editorial',
+        desc: 'Palatino serif, bold chapter rule & clean divider line',
+        fontFamily: 'Palatino',
+        headerStyle: 'boldRule',
+        dropCaps: false,
+        sceneBreak: 'rule',
+        firstLineIndent: true
+      }
+    };
+
+    const TRIM_SIZES = {
+      '5x8': { label: '5" × 8"', widthIn: 5, heightIn: 8, aspect: 5 / 8, desc: 'Compact Fiction' },
+      '5.5x8.5': { label: '5.5" × 8.5"', widthIn: 5.5, heightIn: 8.5, aspect: 5.5 / 8.5, desc: 'Digest Trade (KDP Literary)' },
+      '6x9': { label: '6" × 9"', widthIn: 6, heightIn: 9, aspect: 6 / 9, desc: 'Standard Trade Paperback' }
+    };
+
+    // =========================================================================
+    // 2. INLINE SVG ICON SYSTEM (Zero External Icon Dependencies)
+    // =========================================================================
+
+    const ICON_PATHS = {
+      bookOpen: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+      book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+      fileText: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+      folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+      folderPlus: '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+      folderInput: '<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10"/><path d="m9 16 3-3-3-3"/>',
+      cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+      alertTriangle: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+      checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+      xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+      chevronRight: '<path d="m9 18 6-6-6-6"/>',
+      chevronDown: '<path d="m6 9 6 6 6-6"/>',
+      chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+      plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+      archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+      rotateCcw: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+      grip: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+      arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+      arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+      maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
+      minimize: '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+      moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+      bold: '<path d="M14 12a4 4 0 0 0 0-8H6v8"/><path d="M15 20a4 4 0 0 0 0-8H6v8Z"/>',
+      italic: '<line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/>',
+      underline: '<path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" y1="20" x2="20" y2="20"/>',
+      quote: '<path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/>',
+      sparkles: '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
+      search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+      edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+      download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+      printer: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
+      fileJson: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/>',
+      tablet: '<rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>',
+      shieldCheck: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/>',
+      wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+      externalLink: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+      x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+      check: '<polyline points="20 6 9 17 4 12"/>',
+      history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+      gitCompare: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>',
+      list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+      layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+      refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+      eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+      palette: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+      bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+      undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+      redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/>',
+      link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+      upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+      save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
+      logOut: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+      copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'
+    };
+
+    function Icon({ name, className = 'w-4 h-4', style }) {
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+          style={style}
+          dangerouslySetInnerHTML={{ __html: ICON_PATHS[name] || '' }}
+        />
+      );
+    }
+
+    // =========================================================================
+    // 3. TEXT, HTML & GOOGLE DOCS PARSER UTILITIES
+    // =========================================================================
+
+    function countWords(html) {
+      if (!html) return 0;
+      const cleaned = String(html)
+        .replace(/<div[^>]*class="scene-break"[^>]*>.*?<\/div>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&[a-z0-9#]+;/gi, ' ')
+        .replace(/[✦*◆❖❦—~]+/g, ' ')
+        .trim();
+      if (!cleaned) return 0;
+      return cleaned.split(/\s+/).filter(Boolean).length;
+    }
+
+    function escapeXml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    /**
+     * CSS-aware Google Docs HTML Cleaner.
+     * Google Docs exports italics & bold as CSS classes (e.g. .c3 { font-style: italic }).
+     * This resolves all style classes back into semantic <em>, <strong>, <u>, and <a> tags
+     * while stripping Google's light-mode inline colors/fonts and redirect URL wrappers.
+     */
+    function cleanGoogleDocHtml(rawHtml) {
+      if (!rawHtml) return '<p></p>';
+      try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(rawHtml, 'text/html');
+
+        // 1. Parse all <style> blocks into a class -> style flags map
+        const classMap = {};
+        doc.querySelectorAll('style').forEach((styleTag) => {
+          const cssText = styleTag.textContent || '';
+          const ruleRegex = /\.([a-zA-Z0-9_-]+)\s*\{([^}]*)\}/g;
+          let match;
+          while ((match = ruleRegex.exec(cssText)) !== null) {
+            const cls = match[1];
+            const decl = match[2].toLowerCase();
+            classMap[cls] = {
+              italic: /font-style\s*:\s*italic/.test(decl),
+              bold: /font-weight\s*:\s*(600|700|800|900|bold)/.test(decl),
+              underline: /text-decoration[^;]*underline/.test(decl),
+              center: /text-align\s*:\s*center/.test(decl)
+            };
+          }
+        });
+
+        const getFlags = (el) => {
+          const flags = { italic: false, bold: false, underline: false, center: false };
+          if (!el || el.nodeType !== 1) return flags;
+          const tag = el.tagName.toLowerCase();
+          if (tag === 'em' || tag === 'i') flags.italic = true;
+          if (tag === 'strong' || tag === 'b') flags.bold = true;
+          if (tag === 'u') flags.underline = true;
+
+          if (el.classList) {
+            el.classList.forEach((cls) => {
+              const c = classMap[cls];
+              if (c) {
+                if (c.italic) flags.italic = true;
+                if (c.bold) flags.bold = true;
+                if (c.underline) flags.underline = true;
+                if (c.center) flags.center = true;
+              }
+            });
+          }
+
+          const inlineStyle = (el.getAttribute('style') || '').toLowerCase();
+          if (/font-style\s*:\s*italic/.test(inlineStyle)) flags.italic = true;
+          if (/font-weight\s*:\s*(600|700|800|900|bold)/.test(inlineStyle)) flags.bold = true;
+          if (/text-decoration[^;]*underline/.test(inlineStyle)) flags.underline = true;
+          if (/text-align\s*:\s*center/.test(inlineStyle)) flags.center = true;
+          return flags;
+        };
+
+        // Strip Google's redirect wrapper from exported hyperlinks
+        const cleanHref = (href) => {
+          if (!href) return '';
+          try {
+            const u = new URL(href);
+            if (u.hostname.includes('google.com') && u.pathname === '/url' && u.searchParams.get('q')) {
+              return u.searchParams.get('q');
+            }
+          } catch (e) {
+            // Keep relative or non-URL hrefs as-is
+          }
+          return href;
+        };
+
+        // Recursively serialize inline nodes preserving italic/bold/underline/links
+        const serializeInline = (node, inherited = { italic: false, bold: false, underline: false }) => {
+          if (node.nodeType === 3) {
+            const txt = node.nodeValue || '';
+            if (!txt) return '';
+            let out = escapeXml(txt);
+            if (inherited.underline) out = `<u>${out}</u>`;
+            if (inherited.italic) out = `<em>${out}</em>`;
+            if (inherited.bold) out = `<strong>${out}</strong>`;
+            return out;
+          }
+          if (node.nodeType !== 1) return '';
+          const tag = node.tagName.toLowerCase();
+          if (tag === 'br') return '<br>';
+
+          const f = getFlags(node);
+          const next = {
+            italic: inherited.italic || f.italic,
+            bold: inherited.bold || f.bold,
+            underline: inherited.underline || f.underline
+          };
+
+          const inner = Array.from(node.childNodes).map((ch) => serializeInline(ch, next)).join('');
+          if (tag === 'a') {
+            const href = cleanHref(node.getAttribute('href'));
+            return href ? `<a href="${escapeXml(href)}">${inner}</a>` : inner;
+          }
+          return inner;
+        };
+
+        // Process block elements cleanly
+        const blocks = [];
+        const processBlock = (el) => {
+          const tag = el.tagName.toLowerCase();
+          if (['p', 'h1', 'h2', 'h3', 'h4', 'blockquote'].includes(tag)) {
+            const rawText = (el.textContent || '').replace(/\u00a0/g, ' ').trim();
+            if (!rawText) return;
+            // Detect ornamental scene breaks
+            if (/^(\*\s*\*\s*\*|✦\s*✦\s*✦|❖|❦|—\s*[✦◆]\s*—|-{3,}|~{3,}|#{3})$/.test(rawText)) {
+              blocks.push(`<div class="scene-break" contenteditable="false">✦ ✦ ✦</div>`);
+              return;
+            }
+            const f = getFlags(el);
+            const inner = Array.from(el.childNodes)
+              .map((ch) => serializeInline(ch, { italic: f.italic, bold: f.bold && !tag.startsWith('h'), underline: f.underline }))
+              .join('')
+              .replace(/<\/em><em>/g, '')
+              .replace(/<\/strong><strong>/g, '');
+            const alignAttr = f.center ? ' style="text-align:center;"' : '';
+            if (tag === 'h1' || tag === 'h2') blocks.push(`<h2${alignAttr}>${inner}</h2>`);
+            else if (tag === 'h3' || tag === 'h4') blocks.push(`<h3${alignAttr}>${inner}</h3>`);
+            else if (tag === 'blockquote') blocks.push(`<blockquote>${inner}</blockquote>`);
+            else blocks.push(`<p${alignAttr}>${inner}</p>`);
+          } else if (tag === 'ul' || tag === 'ol') {
+            const items = Array.from(el.querySelectorAll(':scope > li'))
+              .map((li) => `<li>${Array.from(li.childNodes).map((c) => serializeInline(c)).join('')}</li>`)
+              .join('');
+            if (items) blocks.push(`<${tag}>${items}</${tag}>`);
+          } else if (tag === 'hr') {
+            blocks.push(`<div class="scene-break" contenteditable="false">✦ ✦ ✦</div>`);
+          } else if (tag === 'div' || tag === 'section' || tag === 'table') {
+            Array.from(el.children).forEach(processBlock);
+          }
+        };
+
+        Array.from(doc.body.children).forEach(processBlock);
+        return blocks.length > 0 ? blocks.join('') : '<p></p>';
+      } catch (err) {
+        return rawHtml;
+      }
+    }
+
+    /** Wrap editor HTML into a clean document for Google Drive in-place HTML upload */
+    function prepareHtmlForGoogleDocSave(editorHtml, sceneBreakSymbol = '✦ ✦ ✦') {
+      const displaySym = sceneBreakSymbol === 'rule' ? '---' : sceneBreakSymbol;
+      const body = (editorHtml || '<p></p>').replace(
+        /<div[^>]*class="scene-break"[^>]*>.*?<\/div>/gi,
+        `<p style="text-align:center;">${escapeXml(displaySym)}</p>`
+      );
+      return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: Georgia, serif; font-size: 11pt; line-height: 1.5; color: #111111; }
+  p { margin: 0 0 10pt 0; }
+  em, i { font-style: italic; }
+  strong, b { font-weight: 700; }
+  u { text-decoration: underline; }
+  blockquote { margin: 12pt 24pt; font-style: italic; }
+  h2 { font-size: 16pt; font-weight: 700; margin: 14pt 0 8pt; }
+  h3 { font-size: 13pt; font-weight: 700; margin: 12pt 0 6pt; }
+</style>
+</head>
+<body>${body}</body>
+</html>`;
+    }
+
+    function renderHtmlForPreview(html, sceneBreakSymbol = '✦ ✦ ✦') {
+      if (!html) return '<p></p>';
+      const displaySym = sceneBreakSymbol === 'rule' ? '────────' : sceneBreakSymbol;
+      let out = String(html).trim();
+      if (!out.startsWith('<')) {
+        out = out.split(/\n\s*\n/).map((b) => `<p>${escapeXml(b.trim())}</p>`).join('');
+      }
+      return out.replace(
+        /<div[^>]*class="scene-break"[^>]*>.*?<\/div>/gi,
+        `<p class="scene-break">${escapeXml(displaySym)}</p>`
+      );
+    }
+
+    function htmlToXhtml(html, sceneBreakSymbol = '✦ ✦ ✦') {
+      return renderHtmlForPreview(html, sceneBreakSymbol)
+        .replace(/<br\s*\/?>/gi, '<br />')
+        .replace(/<hr\s*\/?>/gi, '<hr />')
+        .replace(/&nbsp;/g, '&#160;');
+    }
+
+    // =========================================================================
+    // 4. REAL GOOGLE DRIVE REST API v3 CLIENT
+    // =========================================================================
+
+    const DriveAPI = {
+      async request(url, token, options = {}) {
+        const res = await fetch(url, {
+          ...options,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            ...(options.headers || {})
+          }
+        });
+        if (res.status === 401) {
+          const err = new Error('Google Drive session expired. Please reconnect.');
+          err.code = 401;
+          throw err;
+        }
+        if (!res.ok) {
+          const txt = await res.text().catch(() => '');
+          throw new Error(`Drive API error (${res.status}): ${txt.slice(0, 180)}`);
+        }
+        return res;
+      },
+
+      async getUserProfile(token) {
+        const res = await this.request(
+          'https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress,photoLink)',
+          token
+        );
+        const data = await res.json();
+        return data.user || {};
+      },
+
+      async listFolders(token, searchQuery = '') {
+        let q = "mimeType='application/vnd.google-apps.folder' and trashed=false";
+        if (searchQuery.trim()) {
+          const safe = searchQuery.trim().replace(/'/g, "\\'");
+          q += ` and name contains '${safe}'`;
+        }
+        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc&pageSize=60`;
+        const res = await this.request(url, token);
+        const data = await res.json();
+        return data.files || [];
+      },
+
+      async listFolderContents(token, folderId) {
+        const q = `'${folderId}' in parents and trashed=false`;
+        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType,modifiedTime,webViewLink,version)&pageSize=100`;
+        const res = await this.request(url, token);
+        const data = await res.json();
+        return data.files || [];
+      },
+
+      async getFileMeta(token, fileId) {
+        const url = `https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,name,modifiedTime,version,webViewLink`;
+        const res = await this.request(url, token);
+        return res.json();
+      },
+
+      async exportDocHtml(token, fileId) {
+        const url = `https://www.googleapis.com/drive/v3/files/${fileId}/export?mimeType=text/html`;
+        const res = await this.request(url, token);
+        const rawHtml = await res.text();
+        return cleanGoogleDocHtml(rawHtml);
+      },
+
+      async downloadJson(token, fileId) {
+        const url = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
+        const res = await this.request(url, token);
+        return res.json();
+      },
+
+      async createFolder(token, name) {
+        const res = await this.request(
+          'https://www.googleapis.com/drive/v3/files?fields=id,name,modifiedTime',
+          token,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name,
+              mimeType: 'application/vnd.google-apps.folder'
+            })
+          }
+        );
+        return res.json();
+      },
+
+      async createGoogleDoc(token, folderId, title, htmlContent) {
+        const boundary = '-------AllTheWordsMultipartBoundary314159';
+        const metadata = {
+          name: title,
+          mimeType: 'application/vnd.google-apps.document',
+          parents: [folderId]
+        };
+        const body =
+          `--${boundary}\r\n` +
+          `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+          `${JSON.stringify(metadata)}\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Type: text/html; charset=UTF-8\r\n\r\n` +
+          `${prepareHtmlForGoogleDocSave(htmlContent)}\r\n` +
+          `--${boundary}--`;
+
+        const res = await this.request(
+          'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime,webViewLink,version',
+          token,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+            body
+          }
+        );
+        return res.json();
+      },
+
+      async updateGoogleDocInPlace(token, fileId, htmlContent, sceneBreakSymbol) {
+        const res = await this.request(
+          `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&fields=id,name,modifiedTime,version`,
+          token,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'text/html; charset=UTF-8' },
+            body: prepareHtmlForGoogleDocSave(htmlContent, sceneBreakSymbol)
+          }
+        );
+        return res.json();
+      },
+
+      async renameFile(token, fileId, newName) {
+        const res = await this.request(
+          `https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,name,modifiedTime`,
+          token,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: newName })
+          }
+        );
+        return res.json();
+      },
+
+      async saveBookJson(token, folderId, existingFileId, jsonObject) {
+        const jsonStr = JSON.stringify(jsonObject, null, 2);
+        if (existingFileId) {
+          const res = await this.request(
+            `https://www.googleapis.com/upload/drive/v3/files/${existingFileId}?uploadType=media&fields=id,modifiedTime`,
+            token,
+            {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+              body: jsonStr
+            }
+          );
+          return res.json();
+        }
+        const boundary = '-------AllTheWordsJsonBoundary271828';
+        const metadata = {
+          name: 'book.json',
+          mimeType: 'application/json',
+          parents: [folderId]
+        };
+        const body =
+          `--${boundary}\r\n` +
+          `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+          `${JSON.stringify(metadata)}\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+          `${jsonStr}\r\n` +
+          `--${boundary}--`;
+
+        const res = await this.request(
+          'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime',
+          token,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+            body
+          }
+        );
+        return res.json();
+      }
+    };
+
+    /** Auto-sort classification rules when importing an existing Google Drive folder */
+    function classifyDriveDoc(name) {
+      const lower = (name || '').toLowerCase().trim();
+      if (/^(chapter|ch\.?)\s*\d+/i.test(lower) || /^(prologue|epilogue)\b/i.test(lower)) {
+        return { section: 'manuscript', includeInCompile: true, badge: 'Manuscript' };
+      }
+      if (/story\s*bible|character|worldbuilding|timeline|series\s*bible/i.test(lower)) {
+        return { section: 'reference', includeInCompile: false, badge: 'Pinned Story Bible' };
+      }
+      if (/^(title\s*page|copyright|dedication|foreword|preface)/i.test(lower)) {
+        return { section: 'front', includeInCompile: true, badge: 'Front Matter' };
+      }
+      if (/^(also\s*by|author\s*bio|about\s*the\s*author|acknowledgments|afterword)/i.test(lower)) {
+        return { section: 'back', includeInCompile: true, badge: 'Back Matter' };
+      }
+      return { section: 'archive', includeInCompile: false, badge: 'Archive (Excluded)' };
+    }
+
+    function extractChapterOrder(title) {
+      if (/^prologue/i.test(title)) return 0;
+      const m = title.match(/(?:chapter|ch\.?)\s*(\d+)/i);
+      if (m) return parseInt(m[1], 10);
+      if (/^epilogue/i.test(title)) return 9999;
+      return 5000;
+    }
+
+    // =========================================================================
+    // 5. PURE CLIENT-SIDE EPUB 3 ZIP BUILDER
+    // =========================================================================
+
+    const CRC32_TABLE = (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        table[i] = c >>> 0;
+      }
+      return table;
+    })();
+
+    function crc32(bytes) {
+      let crc = 0xffffffff;
+      for (let i = 0; i < bytes.length; i++) crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+      return (crc ^ 0xffffffff) >>> 0;
+    }
+
+    function buildZipBlob(files, mimeType = 'application/epub+zip') {
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+
+      files.forEach((file) => {
+        const nameBytes = encoder.encode(file.name);
+        const dataBytes = typeof file.content === 'string' ? encoder.encode(file.content) : file.content;
+        const crc = crc32(dataBytes);
+        const size = dataBytes.length;
+
+        const lh = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(lh.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true);
+        lv.setUint16(8, 0, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, size, true);
+        lv.setUint32(22, size, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lh.set(nameBytes, 30);
+        localParts.push(lh, dataBytes);
+
+        const ch = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(ch.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, size, true);
+        cv.setUint32(24, size, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint32(42, offset, true);
+        ch.set(nameBytes, 46);
+        centralParts.push(ch);
+
+        offset += lh.length + dataBytes.length;
+      });
+
+      const centralSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(8, files.length, true);
+      ev.setUint16(10, files.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, offset, true);
+
+      return new Blob([...localParts, ...centralParts, eocd], { type: mimeType });
+    }
+
+    function generateEpub3Blob(book) {
+      const compiledDocs = [
+        ...book.docs.filter((d) => d.section === 'front' && d.includeInCompile),
+        ...book.docs.filter((d) => d.section === 'manuscript' && d.includeInCompile),
+        ...book.docs.filter((d) => d.section === 'back' && d.includeInCompile)
+      ];
+      const bookUid = `urn:uuid:allthewords-${book.id}`;
+      const modifiedIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const fontCss = FONT_MAP[book.theme.fontFamily] || 'Georgia, serif';
+
+      const css = `
+body { font-family: ${fontCss}; line-height: 1.65; margin: 5%; color: #1c1917; }
+h1.chapter-title { text-align: ${book.theme.headerStyle === 'minimal' ? 'left' : 'center'}; font-size: 1.75em; margin-top: 2em; margin-bottom: 1.2em; font-weight: normal; }
+p { margin: 0 0 0.7em 0; text-indent: ${book.theme.firstLineIndent ? '1.5em' : '0'}; }
+p.first-para { text-indent: 0; }
+em, i { font-style: italic; }
+${book.theme.dropCaps ? `p.first-para::first-letter { float: left; font-size: 3.1em; line-height: 0.85; padding-right: 0.12em; font-weight: bold; }` : ''}
+p.scene-break { text-align: center; text-indent: 0; margin: 1.6em 0; letter-spacing: 0.25em; }
+blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94a3b8; padding-left: 1em; }`;
+
+      const files = [
+        { name: 'mimetype', content: 'application/epub+zip' },
+        {
+          name: 'META-INF/container.xml',
+          content: `<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>`
+        },
+        { name: 'OEBPS/styles.css', content: css.trim() }
+      ];
+
+      const manifestItems = [
+        `<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`,
+        `<item id="css" href="styles.css" media-type="text/css"/>`
+      ];
+      const spineItems = [];
+      const navLinks = [];
+
+      compiledDocs.forEach((doc, idx) => {
+        const fileId = `doc_${idx + 1}`;
+        const fileName = `${fileId}.xhtml`;
+        manifestItems.push(`<item id="${fileId}" href="${fileName}" media-type="application/xhtml+xml"/>`);
+        spineItems.push(`<itemref idref="${fileId}"/>`);
+        navLinks.push(`<li><a href="${fileName}">${escapeXml(doc.title || 'Untitled')}</a></li>`);
+
+        let bodyHtml = htmlToXhtml(doc.content, book.theme.sceneBreak);
+        if (doc.section === 'manuscript') bodyHtml = bodyHtml.replace(/<p>/, '<p class="first-para">');
+
+        files.push({
+          name: `OEBPS/${fileName}`,
+          content: `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head><title>${escapeXml(doc.title)}</title><link rel="stylesheet" type="text/css" href="styles.css"/></head>
+<body>${doc.section === 'manuscript' ? `<h1 class="chapter-title">${escapeXml(doc.title)}</h1>` : ''}${bodyHtml}</body>
+</html>`
+        });
+      });
+
+      files.push({
+        name: 'OEBPS/nav.xhtml',
+        content: `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en">
+<head><title>Table of Contents</title><link rel="stylesheet" type="text/css" href="styles.css"/></head>
+<body><nav epub:type="toc" id="toc"><h1>Table of Contents</h1><ol>${navLinks.join('\n')}</ol></nav></body>
+</html>`
+      });
+
+      files.push({
+        name: 'OEBPS/content.opf',
+        content: `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.w3.org/2007/opf" version="3.0" unique-identifier="pub-id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="pub-id">${escapeXml(bookUid)}</dc:identifier>
+    <dc:title>${escapeXml(book.metadata.title)}</dc:title>
+    <dc:creator>${escapeXml(book.metadata.author)}</dc:creator>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">${modifiedIso}</meta>
+  </metadata>
+  <manifest>${manifestItems.join('\n')}</manifest>
+  <spine>${spineItems.join('\n')}</spine>
+</package>`
+      });
+
+      return buildZipBlob(files, 'application/epub+zip');
+    }
+
+    // =========================================================================
+    // 6. INITIAL DEMO DATA (Shown Before Signing Into Google Drive)
+    // =========================================================================
+
+    function createDemoBooks() {
+      const now = new Date().toISOString();
+      return [
+        {
+          id: 'demo-golden-child',
+          isDriveSynced: false,
+          driveFolderId: null,
+          driveFolderName: 'Golden Child (Local Demo — Sign in to Load Full Drive Docs)',
+          bookJsonFileId: null,
+          metadata: {
+            title: 'Golden Child (Demo)',
+            subtitle: 'A Novel',
+            author: 'Mercer',
+            copyrightYear: '2026',
+            isbn: '',
+            bookWordTarget: 68000,
+            coverType: 'teal',
+            customCoverDataUrl: ''
+          },
+          theme: {
+            preset: 'sonoma',
+            ...THEME_PRESETS.sonoma,
+            trimSize: '5.5x8.5',
+            showGutterGuides: true,
+            showRunningHeaders: true
+          },
+          docs: [
+            {
+              id: 'demo-front-title', section: 'front', title: 'Title Page',
+              content: `<p style="text-align:center; font-size:1.45em; letter-spacing:0.15em; margin-top:2em;"><strong>GOLDEN CHILD</strong></p><p style="text-align:center;"><em>A Novel</em></p><p style="text-align:center; margin-top:2.5em;">Mercer</p>`,
+              synopsis: 'Standard KDP title page.', notes: '', status: 'Final', wordTarget: 20, includeInCompile: true,
+              driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now
+            },
+            {
+              id: 'demo-front-copyright', section: 'front', title: 'Copyright Page',
+              content: `<p><strong>Golden Child</strong></p><p>Copyright © 2026 by Mercer. All rights reserved.</p><p>Published for Amazon Kindle &amp; KDP Print.</p>`,
+              synopsis: 'Copyright block.', notes: '', status: 'Final', wordTarget: 50, includeInCompile: true,
+              driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now
+            },
+            {
+              id: 'demo-ch-1', section: 'manuscript', title: 'Chapter 1: Table for Five',
+              content: `<p>Matt and Hannah decided not to have a wedding party, which they announced in a cheerful group text six months ago like they were liberating the rest of us from medieval serfdom.</p><p><em>We just want everyone to relax and enjoy the day!</em> Hannah had texted, followed by two champagne-flute emojis and a Pinterest link.</p><p>Sign in with <strong>Connect Google Drive</strong> in the top-right bar to open your real <em>Golden Child</em> folder and load 100% of your full chapters with all native italics intact.</p>`,
+              synopsis: 'Demo excerpt. Connect Google Drive to open your full manuscript.',
+              notes: 'Click "Connect Google Drive" in the top right to sign in and import your Golden Child folder.',
+              status: 'Drafted', wordTarget: 3100, includeInCompile: true,
+              driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now
+            },
+            {
+              id: 'demo-back-also', section: 'back', title: 'Also By the Author',
+              content: `<p>Thank you for reading! Leave a review on <a href="https://www.amazon.com/">Amazon</a>.</p><p>Example KU test link: <a href="https://www.kobo.com/">Kobo</a></p>`,
+              synopsis: 'Back matter template with sample KU check link.', notes: '', status: 'Drafted', wordTarget: 80, includeInCompile: true,
+              driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now
+            },
+            {
+              id: 'demo-ref-bible', section: 'reference', title: 'Story Bible: Golden Child',
+              content: `<h3>Core Specs</h3><p>Contemporary Literary Fiction · First-Person Present · 22 Chapters (~68,000 words).</p><p>Connect your Google Drive to view and edit your full live <em>Story Bible: Golden Child</em> Google Doc right here.</p>`,
+              synopsis: 'Pinned reference doc.', notes: '', status: 'Final', wordTarget: 0, includeInCompile: false,
+              driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now
+            }
+          ]
+        }
+      ];
+    }
+
+    // =========================================================================
+    // 7. BOOK COVER SVG COMPONENT
+    // =========================================================================
+
+    function BookCoverSvg({ type, title, subtitle, author, customUrl, className = 'w-full h-full' }) {
+      if (type === 'custom' && customUrl) {
+        return <img src={customUrl} alt={title} className={`${className} object-cover`} />;
+      }
+      const isEmber = type === 'ember';
+      const c1 = isEmber ? '#1f100c' : '#091a1c';
+      const c2 = isEmber ? '#431407' : '#0f2e33';
+      const stroke = isEmber ? '#fb923c' : '#2dd4bf';
+      const muted = isEmber ? '#fed7aa' : '#99f6e4';
+
+      return (
+        <svg viewBox="0 0 300 450" className={className} xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id={`grad-${type}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={c1} />
+              <stop offset="100%" stopColor={c2} />
+            </linearGradient>
+          </defs>
+          <rect width="300" height="450" fill={`url(#grad-${type})`} />
+          <rect x="16" y="16" width="268" height="418" fill="none" stroke={stroke} strokeWidth="1.2" opacity="0.55" />
+          <circle cx="150" cy="225" r="64" fill="none" stroke={stroke} strokeWidth="1.4" opacity="0.7" />
+          <circle cx="150" cy="225" r="42" fill="none" stroke={muted} strokeWidth="0.9" strokeDasharray="5 4" opacity="0.5" />
+          <text x="150" y="92" textAnchor="middle" fill="#f8fafc" fontFamily="Georgia, serif" fontSize="22" fontWeight="bold">
+            {(title || 'Untitled').slice(0, 22)}
+          </text>
+          <text x="150" y="120" textAnchor="middle" fill={muted} fontFamily="Georgia, serif" fontSize="12" fontStyle="italic">
+            {(subtitle || '').slice(0, 32)}
+          </text>
+          <text x="150" y="395" textAnchor="middle" fill={stroke} fontFamily="Georgia, serif" fontSize="14" letterSpacing="4">
+            {(author || 'AUTHOR').toUpperCase()}
+          </text>
+        </svg>
+      );
+    }
+
+    // =========================================================================
+    // 8. ERROR BOUNDARY
+    // =========================================================================
+
+    class ErrorBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { hasError: false, errorMsg: '' };
+      }
+      static getDerivedStateFromError(error) {
+        return { hasError: true, errorMsg: error?.message || 'Unexpected error' };
+      }
+      render() {
+        if (this.state.hasError) {
+          return (
+            <div className="h-screen w-full bg-[#0b0f14] text-slate-100 flex items-center justify-center p-6">
+              <div className="max-w-md rounded-2xl border border-[#243041] bg-[#111720] p-6 space-y-4">
+                <h2 className="font-serif text-xl font-bold text-rose-400">AllTheWords Recovery</h2>
+                <p className="text-xs text-slate-400">{this.state.errorMsg}</p>
+                <button
+                  onClick={() => window.location.reload()}
+                  className="px-4 py-2 rounded-lg bg-teal-500 text-[#0b0f14] text-xs font-bold"
+                >
+                  Reload Studio
+                </button>
+              </div>
+            </div>
+          );
+        }
+        return this.props.children;
+      }
+    }
+
+    // =========================================================================
+    // 9. MAIN ALLTHEWORDS STUDIO APPLICATION
+    // =========================================================================
+
+    function AllTheWordsApp() {
+      // --- Preferences & Theme ---
+      const [prefs, setPrefs] = useState(() => {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_PREFS) || '{}');
+          return { darkMode: saved.darkMode !== false, accentKey: saved.accentKey || 'teal' };
+        } catch (e) {
+          return { darkMode: true, accentKey: 'teal' };
+        }
+      });
+      const darkMode = prefs.darkMode;
+      const accentKey = prefs.accentKey;
+      const accent = ACCENTS[accentKey] || ACCENTS.teal;
+
+      useEffect(() => {
+        try { localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(prefs)); } catch (e) {}
+      }, [prefs]);
+
+      // --- Books & Active Selection ---
+      const [books, setBooks] = useState(() => {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_BOOKS) || 'null');
+          if (Array.isArray(saved) && saved.length > 0) return saved;
+        } catch (e) {}
+        return createDemoBooks();
+      });
+
+      const [activeBookId, setActiveBookId] = useState(() => books[0]?.id);
+      const activeBook = useMemo(() => books.find((b) => b.id === activeBookId) || books[0], [books, activeBookId]);
+
+      const [activeDocId, setActiveDocId] = useState(() => {
+        const ch = activeBook?.docs.find((d) => d.section === 'manuscript');
+        return ch?.id || activeBook?.docs[0]?.id;
+      });
+      const activeDoc = useMemo(() => activeBook?.docs.find((d) => d.id === activeDocId) || activeBook?.docs[0], [activeBook, activeDocId]);
+
+      // --- Google Drive Auth & Sync State ---
+      const [googleClientId, setGoogleClientId] = useState(() => {
+        try { return localStorage.getItem(STORAGE_KEY_CLIENT_ID) || DEFAULT_GOOGLE_CLIENT_ID; } catch (e) { return DEFAULT_GOOGLE_CLIENT_ID; }
+      });
+      const [accessToken, setAccessToken] = useState(null);
+      const [driveUser, setDriveUser] = useState(null);
+      const [syncStatus, setSyncStatus] = useState('local'); // 'local' | 'saved' | 'dirty' | 'saving' | 'conflict' | 'error'
+      const [syncMessage, setSyncMessage] = useState('');
+      const [busyOverlay, setBusyOverlay] = useState(null); // { title, detail }
+
+      // Track dirty docs & manifest for debounced Drive saving
+      const dirtyDocsRef = useRef(new Set());
+      const saveTimerRef = useRef(null);
+      const manifestTimerRef = useRef(null);
+      const tokenClientRef = useRef(null);
+      const booksRef = useRef(books);
+      booksRef.current = books;
+
+      // --- Workspace UI State ---
+      const [mode, setMode] = useState('write'); // 'write' | 'format' | 'export'
+      const [focusMode, setFocusMode] = useState(false);
+      const [rightOpen, setRightOpen] = useState(true);
+      const [inspectorTab, setInspectorTab] = useState('notes'); // 'notes' | 'bible' | 'json'
+      const [bibleSearch, setBibleSearch] = useState('');
+      const [bookMenuOpen, setBookMenuOpen] = useState(false);
+      const [openSections, setOpenSections] = useState({ front: true, manuscript: true, back: true, reference: true, archive: true });
+
+      const [draggedDocId, setDraggedDocId] = useState(null);
+      const [dragOverDocId, setDragOverDocId] = useState(null);
+
+      // --- Drawers & Modals ---
+      const [driveDrawerOpen, setDriveDrawerOpen] = useState(false);
+      const [folderBrowserOpen, setFolderBrowserOpen] = useState(false);
+      const [driveFolders, setDriveFolders] = useState([]);
+      const [folderSearch, setFolderSearch] = useState('');
+      const [loadingFolders, setLoadingFolders] = useState(false);
+      const [previewImportFolder, setPreviewImportFolder] = useState(null); // { folder, files, hasBookJson }
+
+      const [conflictModal, setConflictModal] = useState(null);
+      const [newBookModalOpen, setNewBookModalOpen] = useState(false);
+      const [newBookForm, setNewBookForm] = useState({ title: '', subtitle: 'A Novel', author: '' });
+      const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
+      const [linkUrlInput, setLinkUrlInput] = useState('https://www.amazon.com/');
+      const [toast, setToast] = useState(null);
+
+      // --- Previewer State ---
+      const [previewDevice, setPreviewDevice] = useState('kindle');
+      const [kindlePaper, setKindlePaper] = useState('dark');
+      const [kindleFontSize, setKindleFontSize] = useState(16);
+      const [kindleTocOpen, setKindleTocOpen] = useState(false);
+      const [previewDocId, setPreviewDocId] = useState(null);
+      const [metaAccordionOpen, setMetaAccordionOpen] = useState(false);
+
+      // --- Cursor-Safe Editor Ref ---
+      const editorRef = useRef(null);
+      const [editorResetKey, setEditorResetKey] = useState(0);
+
+      // --- Word Count Tracking ---
+      const totalManuscriptWords = useMemo(() => {
+        return activeBook.docs
+          .filter((d) => d.section === 'manuscript' && d.includeInCompile)
+          .reduce((sum, d) => sum + countWords(d.content), 0);
+      }, [activeBook]);
+
+      const initialTotalWordsRef = useRef(null);
+      if (initialTotalWordsRef.current === null) initialTotalWordsRef.current = totalManuscriptWords;
+      const sessionWordsDelta = Math.max(0, totalManuscriptWords - initialTotalWordsRef.current);
+
+      // Persist books locally as an instant offline cache
+      useEffect(() => {
+        try { localStorage.setItem(STORAGE_KEY_BOOKS, JSON.stringify(books)); } catch (e) {}
+      }, [books]);
+
+      // Sync editor DOM ONLY when switching docs, changing mode, or resetting after external load
+      useEffect(() => {
+        if (editorRef.current && activeDoc) {
+          editorRef.current.innerHTML = activeDoc.content || '<p></p>';
+        }
+      }, [activeDocId, editorResetKey, mode]);
+
+      const showToast = useCallback((message, tone = 'info') => {
+        setToast({ message, tone });
+        setTimeout(() => setToast((prev) => (prev?.message === message ? null : prev)), 3600);
+      }, []);
+
+      // =======================================================================
+      // 10. GOOGLE IDENTITY SERVICES (OAUTH) & DRIVE SYNC ENGINE
+      // =======================================================================
+
+      const handleConnectGoogleDrive = useCallback((silent = false) => {
+        const clientId = (googleClientId || DEFAULT_GOOGLE_CLIENT_ID).trim();
+        if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+          showToast('Google Sign-In script is still loading. Please try again in a second.', 'error');
+          setDriveDrawerOpen(true);
+          return;
+        }
+        try {
+          tokenClientRef.current = window.google.accounts.oauth2.initTokenClient({
+            client_id: clientId,
+            scope: DRIVE_SCOPE,
+            callback: async (tokenResponse) => {
+              if (tokenResponse.error) {
+                showToast(`Google Sign-In failed: ${tokenResponse.error}`, 'error');
+                return;
+              }
+              const token = tokenResponse.access_token;
+              setAccessToken(token);
+              setSyncStatus(activeBook.isDriveSynced ? 'saved' : 'local');
+              try {
+                const user = await DriveAPI.getUserProfile(token);
+                setDriveUser(user);
+                if (!newBookForm.author && user.displayName) {
+                  setNewBookForm((f) => ({ ...f, author: user.displayName }));
+                }
+                showToast(`Connected to Google Drive as ${user.emailAddress || user.displayName}`, 'success');
+                // If still on demo book, automatically open the Drive Folder Browser!
+                if (!activeBook.isDriveSynced) {
+                  openDriveFolderBrowser(token);
+                }
+              } catch (err) {
+                showToast('Connected to Google Drive!', 'success');
+              }
+            }
+          });
+          tokenClientRef.current.requestAccessToken({ prompt: silent ? '' : 'consent' });
+        } catch (err) {
+          showToast(`OAuth initialization error: ${err.message}`, 'error');
+          setDriveDrawerOpen(true);
+        }
+      }, [googleClientId, activeBook.isDriveSynced, showToast, newBookForm.author]);
+
+      const handleSignOutDrive = () => {
+        if (accessToken && window.google?.accounts?.oauth2) {
+          try { window.google.accounts.oauth2.revoke(accessToken); } catch (e) {}
+        }
+        setAccessToken(null);
+        setDriveUser(null);
+        setSyncStatus('local');
+        setDriveDrawerOpen(false);
+        showToast('Disconnected from Google Drive');
+      };
+
+      // Build book.json manifest object
+      const buildBookJsonManifest = useCallback((book) => ({
+        schemaVersion: '1.1.0',
+        app: 'AllTheWords',
+        driveFolderId: book.driveFolderId,
+        driveFolderName: book.driveFolderName,
+        updatedAt: new Date().toISOString(),
+        metadata: book.metadata,
+        theme: book.theme,
+        docsMeta: book.docs.map((d, idx) => ({
+          id: d.id,
+          order: idx,
+          section: d.section,
+          title: d.title,
+          driveDocId: d.driveDocId,
+          synopsis: d.synopsis || '',
+          notes: d.notes || '',
+          status: d.status || 'Drafted',
+          wordTarget: d.wordTarget || 0,
+          includeInCompile: Boolean(d.includeInCompile)
+        }))
+      }), []);
+
+      // Save book.json manifest back to the Drive folder
+      const syncBookJsonToDrive = useCallback(async (bookToSave, tokenOverride = null) => {
+        const token = tokenOverride || accessToken;
+        if (!token || !bookToSave?.isDriveSynced || !bookToSave?.driveFolderId) return;
+        try {
+          const manifest = buildBookJsonManifest(bookToSave);
+          const result = await DriveAPI.saveBookJson(token, bookToSave.driveFolderId, bookToSave.bookJsonFileId, manifest);
+          if (result?.id && result.id !== bookToSave.bookJsonFileId) {
+            setBooks((prev) => prev.map((b) => (b.id === bookToSave.id ? { ...b, bookJsonFileId: result.id } : b)));
+          }
+        } catch (err) {
+          if (err.code === 401) {
+            setSyncStatus('error');
+            setSyncMessage('Session expired — click Drive status to reconnect.');
+          }
+        }
+      }, [accessToken, buildBookJsonManifest]);
+
+      // Save a single doc in-place to Google Docs WITH modifiedTime conflict guard
+      const syncDocToDrive = useCallback(async (bookId, docId, forceOverwrite = false) => {
+        const token = accessToken;
+        const book = booksRef.current.find((b) => b.id === bookId);
+        const doc = book?.docs.find((d) => d.id === docId);
+        if (!token || !book?.isDriveSynced || !doc?.driveDocId) return;
+
+        setSyncStatus('saving');
+        setSyncMessage(`Saving "${doc.title}"...`);
+        try {
+          // 1. modifiedTime Conflict Check before writing
+          if (!forceOverwrite && doc.lastSyncedModifiedTime) {
+            const remoteMeta = await DriveAPI.getFileMeta(token, doc.driveDocId);
+            if (remoteMeta.modifiedTime && remoteMeta.modifiedTime !== doc.lastSyncedModifiedTime) {
+              // External edit detected! Fetch remote HTML & pause save
+              const remoteHtml = await DriveAPI.exportDocHtml(token, doc.driveDocId);
+              setSyncStatus('conflict');
+              setSyncMessage(`Conflict detected on "${doc.title}"`);
+              setConflictModal({
+                bookId: book.id,
+                docId: doc.id,
+                docTitle: doc.title,
+                driveDocId: doc.driveDocId,
+                localContent: doc.content,
+                remoteContent: remoteHtml,
+                localTime: doc.modifiedTime,
+                remoteTime: remoteMeta.modifiedTime
+              });
+              return;
+            }
+          }
+
+          // 2. PATCH the exact same Google Doc in place (preserves URL + Version History)
+          const updated = await DriveAPI.updateGoogleDocInPlace(token, doc.driveDocId, doc.content, book.theme.sceneBreak);
+          dirtyDocsRef.current.delete(doc.id);
+
+          setBooks((prev) =>
+            prev.map((b) =>
+              b.id !== book.id
+                ? b
+                : {
+                    ...b,
+                    docs: b.docs.map((d) =>
+                      d.id === doc.id
+                        ? {
+                            ...d,
+                            modifiedTime: updated.modifiedTime || new Date().toISOString(),
+                            lastSyncedModifiedTime: updated.modifiedTime || d.lastSyncedModifiedTime,
+                            version: updated.version || (d.version || 1) + 1
+                          }
+                        : d
+                    )
+                  }
+            )
+          );
+          setSyncStatus('saved');
+          setSyncMessage(`Saved "${doc.title}" to Google Docs`);
+        } catch (err) {
+          setSyncStatus('error');
+          setSyncMessage(err.message);
+          showToast(err.message, 'error');
+        }
+      }, [accessToken, showToast]);
+
+      // Debounced auto-save scheduler for doc edits
+      const scheduleDocSync = useCallback((bookId, docId) => {
+        const book = booksRef.current.find((b) => b.id === bookId);
+        if (!accessToken || !book?.isDriveSynced) return;
+        dirtyDocsRef.current.add(docId);
+        setSyncStatus('dirty');
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = setTimeout(() => {
+          syncDocToDrive(bookId, docId, false);
+        }, 2200);
+      }, [accessToken, syncDocToDrive]);
+
+      // Debounced manifest save scheduler for binder/theme/metadata changes
+      const scheduleManifestSync = useCallback((bookId) => {
+        if (!accessToken) return;
+        if (manifestTimerRef.current) clearTimeout(manifestTimerRef.current);
+        manifestTimerRef.current = setTimeout(() => {
+          const b = booksRef.current.find((item) => item.id === bookId);
+          if (b?.isDriveSynced) syncBookJsonToDrive(b);
+        }, 1200);
+      }, [accessToken, syncBookJsonToDrive]);
+
+      // Ctrl/Cmd+S manual immediate save shortcut
+      useEffect(() => {
+        const onKeyDown = (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            if (accessToken && activeBook?.isDriveSynced && activeDoc?.driveDocId) {
+              if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+              syncDocToDrive(activeBook.id, activeDoc.id, false);
+              syncBookJsonToDrive(activeBook);
+              showToast(`Saved "${activeDoc.title}" to Google Drive`, 'success');
+            } else {
+              showToast('Saved locally in browser', 'info');
+            }
+          }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+      }, [accessToken, activeBook, activeDoc, syncDocToDrive, syncBookJsonToDrive, showToast]);
+
+      // =======================================================================
+      // 11. BROWSE & IMPORT REAL GOOGLE DRIVE BOOK FOLDER
+      // =======================================================================
+
+      const openDriveFolderBrowser = async (tokenOverride = null, query = '') => {
+        const token = tokenOverride || accessToken;
+        if (!token) {
+          handleConnectGoogleDrive(false);
+          return;
+        }
+        setFolderBrowserOpen(true);
+        setPreviewImportFolder(null);
+        setLoadingFolders(true);
+        try {
+          const folders = await DriveAPI.listFolders(token, query);
+          setDriveFolders(folders);
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          setLoadingFolders(false);
+        }
+      };
+
+      const handleInspectDriveFolder = async (folder) => {
+        if (!accessToken) return;
+        setLoadingFolders(true);
+        try {
+          const files = await DriveAPI.listFolderContents(accessToken, folder.id);
+          const bookJsonFile = files.find((f) => f.name.toLowerCase() === 'book.json');
+          const gDocs = files
+            .filter((f) => f.mimeType === 'application/vnd.google-apps.document')
+            .map((f) => ({ ...f, ...classifyDriveDoc(f.name) }))
+            .sort((a, b) => {
+              if (a.section === 'manuscript' && b.section === 'manuscript') {
+                return extractChapterOrder(a.name) - extractChapterOrder(b.name);
+              }
+              return a.name.localeCompare(b.name);
+            });
+          setPreviewImportFolder({ folder, files: gDocs, bookJsonFile });
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          setLoadingFolders(false);
+        }
+      };
+
+      const handleConfirmImportFolder = async () => {
+        if (!accessToken || !previewImportFolder) return;
+        const { folder, files, bookJsonFile } = previewImportFolder;
+        setFolderBrowserOpen(false);
+        setBusyOverlay({ title: `Opening "${folder.name}" from Google Drive...`, detail: `Fetching ${files.length} Google Docs with native italics & formatting...` });
+
+        try {
+          // 1. Load existing book.json if present
+          let savedManifest = null;
+          if (bookJsonFile) {
+            try {
+              savedManifest = await DriveAPI.downloadJson(accessToken, bookJsonFile.id);
+            } catch (e) {
+              savedManifest = null;
+            }
+          }
+
+          const metaByDriveId = {};
+          (savedManifest?.docsMeta || []).forEach((m) => {
+            if (m.driveDocId) metaByDriveId[m.driveDocId] = m;
+          });
+
+          // 2. Fetch every Google Doc as clean HTML in small parallel batches of 4
+          const loadedDocs = [];
+          for (let i = 0; i < files.length; i += 4) {
+            const batch = files.slice(i, i + 4);
+            setBusyOverlay({
+              title: `Loading "${folder.name}"...`,
+              detail: `Reading ${Math.min(i + batch.length, files.length)} of ${files.length} Google Docs (${batch[0].name})...`
+            });
+            const results = await Promise.all(
+              batch.map(async (file) => {
+                const html = await DriveAPI.exportDocHtml(accessToken, file.id);
+                const saved = metaByDriveId[file.id];
+                return {
+                  id: saved?.id || `gdoc-${file.id}`,
+                  section: saved?.section || file.section,
+                  title: file.name,
+                  content: html,
+                  synopsis: saved?.synopsis || '',
+                  notes: saved?.notes || '',
+                  status: saved?.status || 'Drafted',
+                  wordTarget: saved?.wordTarget ?? (file.section === 'manuscript' ? 3100 : 0),
+                  includeInCompile: saved ? Boolean(saved.includeInCompile) : file.includeInCompile,
+                  driveDocId: file.id,
+                  driveUrl: file.webViewLink || `https://docs.google.com/document/d/${file.id}/edit`,
+                  version: file.version || 1,
+                  modifiedTime: file.modifiedTime,
+                  lastSyncedModifiedTime: file.modifiedTime,
+                  _sortOrder: saved?.order ?? (file.section === 'manuscript' ? extractChapterOrder(file.name) : 1000)
+                };
+              })
+            );
+            loadedDocs.push(...results);
+          }
+
+          loadedDocs.sort((a, b) => a._sortOrder - b._sortOrder);
+
+          const importedBook = {
+            id: `drive-${folder.id}`,
+            isDriveSynced: true,
+            driveFolderId: folder.id,
+            driveFolderName: `${folder.name}/`,
+            bookJsonFileId: bookJsonFile?.id || null,
+            metadata: {
+              title: savedManifest?.metadata?.title || folder.name,
+              subtitle: savedManifest?.metadata?.subtitle || 'A Novel',
+              author: savedManifest?.metadata?.author || driveUser?.displayName || 'Author',
+              copyrightYear: savedManifest?.metadata?.copyrightYear || String(new Date().getFullYear()),
+              isbn: savedManifest?.metadata?.isbn || '',
+              bookWordTarget: savedManifest?.metadata?.bookWordTarget || 68000,
+              coverType: savedManifest?.metadata?.coverType || accentKey,
+              customCoverDataUrl: savedManifest?.metadata?.customCoverDataUrl || ''
+            },
+            theme: {
+              preset: 'sonoma',
+              ...THEME_PRESETS.sonoma,
+              trimSize: '5.5x8.5',
+              showGutterGuides: true,
+              showRunningHeaders: true,
+              ...(savedManifest?.theme || {})
+            },
+            docs: loadedDocs
+          };
+
+          // Save or create book.json inside the Drive folder
+          if (!bookJsonFile) {
+            setBusyOverlay({ title: 'Saving book.json...', detail: 'Writing binder order & theme manifest to your Drive folder...' });
+            const savedJson = await DriveAPI.saveBookJson(accessToken, folder.id, null, buildBookJsonManifest(importedBook));
+            importedBook.bookJsonFileId = savedJson.id;
+          }
+
+          setBooks((prev) => {
+            const exists = prev.some((b) => b.id === importedBook.id);
+            return exists ? prev.map((b) => (b.id === importedBook.id ? importedBook : b)) : [importedBook, ...prev];
+          });
+          setActiveBookId(importedBook.id);
+          const firstChap = importedBook.docs.find((d) => d.section === 'manuscript') || importedBook.docs[0];
+          setActiveDocId(firstChap?.id);
+          setEditorResetKey((k) => k + 1);
+          initialTotalWordsRef.current = importedBook.docs
+            .filter((d) => d.section === 'manuscript' && d.includeInCompile)
+            .reduce((sum, d) => sum + countWords(d.content), 0);
+          setSyncStatus('saved');
+          setSyncMessage(`Loaded ${loadedDocs.length} Google Docs from "${folder.name}"`);
+          showToast(`Loaded "${folder.name}" (${loadedDocs.length} docs) from Google Drive!`, 'success');
+        } catch (err) {
+          showToast(`Import failed: ${err.message}`, 'error');
+        } finally {
+          setBusyOverlay(null);
+        }
+      };
+
+      // =======================================================================
+      // 12. STATE UPDATERS, BINDER ACTIONS & REAL DRIVE CREATION
+      // =======================================================================
+
+      const updateActiveBook = useCallback((updater, syncManifest = true) => {
+        setBooks((prev) => prev.map((b) => (b.id === activeBook.id ? updater(b) : b)));
+        if (syncManifest && activeBook.isDriveSynced) scheduleManifestSync(activeBook.id);
+      }, [activeBook.id, activeBook.isDriveSynced, scheduleManifestSync]);
+
+      const updateDoc = useCallback((docId, patch, isContentEdit = false) => {
+        const nowIso = new Date().toISOString();
+        setBooks((prev) =>
+          prev.map((b) =>
+            b.id !== activeBook.id
+              ? b
+              : {
+                  ...b,
+                  docs: b.docs.map((d) => (d.id === docId ? { ...d, ...patch, modifiedTime: nowIso } : d))
+                }
+          )
+        );
+        if (activeBook.isDriveSynced && accessToken) {
+          if (isContentEdit) scheduleDocSync(activeBook.id, docId);
+          else scheduleManifestSync(activeBook.id);
+        }
+      }, [activeBook.id, activeBook.isDriveSynced, accessToken, scheduleDocSync, scheduleManifestSync]);
+
+      const handleTitleBlurRename = async () => {
+        if (!accessToken || !activeBook.isDriveSynced || !activeDoc?.driveDocId) return;
+        try {
+          await DriveAPI.renameFile(accessToken, activeDoc.driveDocId, activeDoc.title);
+          scheduleManifestSync(activeBook.id);
+        } catch (e) {
+          // Silent fallback if rename fails
+        }
+      };
+
+      const updateMetadata = useCallback((patch) => {
+        updateActiveBook((b) => ({ ...b, metadata: { ...b.metadata, ...patch } }), true);
+      }, [updateActiveBook]);
+
+      const updateTheme = useCallback((patch) => {
+        updateActiveBook((b) => ({ ...b, theme: { ...b.theme, ...patch } }), true);
+      }, [updateActiveBook]);
+
+      // + New Chapter (Creates a real Google Doc inside the Drive folder when connected!)
+      const handleCreateChapter = async () => {
+        const manuscriptDocs = activeBook.docs.filter((d) => d.section === 'manuscript');
+        const nextNum = manuscriptDocs.length + 1;
+        const title = `Chapter ${nextNum}: Untitled Chapter`;
+        const initialHtml = `<p>Begin writing ${escapeXml(title)} here...</p>`;
+        const nowIso = new Date().toISOString();
+
+        if (accessToken && activeBook.isDriveSynced && activeBook.driveFolderId) {
+          setBusyOverlay({ title: 'Creating Google Doc...', detail: `Adding "${title}" inside ${activeBook.driveFolderName}` });
+          try {
+            const created = await DriveAPI.createGoogleDoc(accessToken, activeBook.driveFolderId, title, initialHtml);
+            const newDoc = {
+              id: `gdoc-${created.id}`,
+              section: 'manuscript',
+              title: created.name,
+              content: initialHtml,
+              synopsis: '',
+              notes: '',
+              status: 'Drafted',
+              wordTarget: 3100,
+              includeInCompile: true,
+              driveDocId: created.id,
+              driveUrl: created.webViewLink || `https://docs.google.com/document/d/${created.id}/edit`,
+              version: created.version || 1,
+              modifiedTime: created.modifiedTime,
+              lastSyncedModifiedTime: created.modifiedTime
+            };
+            updateActiveBook((b) => ({ ...b, docs: [...b.docs, newDoc] }), true);
+            setActiveDocId(newDoc.id);
+            setMode('write');
+            showToast(`Created real Google Doc "${title}" in Drive!`, 'success');
+          } catch (err) {
+            showToast(`Could not create chapter: ${err.message}`, 'error');
+          } finally {
+            setBusyOverlay(null);
+          }
+          return;
+        }
+
+        // Local Demo Mode fallback
+        const newId = `doc-ch-${Date.now()}`;
+        const newDoc = {
+          id: newId, section: 'manuscript', title, content: initialHtml, synopsis: '', notes: '',
+          status: 'Drafted', wordTarget: 3100, includeInCompile: true,
+          driveDocId: null, driveUrl: '', version: 1, modifiedTime: nowIso, lastSyncedModifiedTime: nowIso
+        };
+        updateActiveBook((b) => ({ ...b, docs: [...b.docs, newDoc] }), false);
+        setActiveDocId(newId);
+        setMode('write');
+        showToast(`Created "${title}" (local demo)`);
+      };
+
+      // + New Book (Creates real Google Drive folder + starter Google Docs + book.json when connected!)
+      const handleCreateNewBook = async (e) => {
+        e.preventDefault();
+        const title = newBookForm.title.trim() || 'Untitled Book';
+        const subtitle = newBookForm.subtitle.trim() || 'A Novel';
+        const author = newBookForm.author.trim() || driveUser?.displayName || 'Author';
+        setNewBookModalOpen(false);
+
+        const starterDefs = [
+          { section: 'front', includeInCompile: true, title: 'Title Page', wordTarget: 20, html: `<p style="text-align:center;"><strong>${escapeXml(title.toUpperCase())}</strong></p><p style="text-align:center;"><em>${escapeXml(subtitle)}</em></p><p style="text-align:center;">${escapeXml(author)}</p>` },
+          { section: 'front', includeInCompile: true, title: 'Copyright Page', wordTarget: 60, html: `<p><strong>${escapeXml(title)}</strong></p><p>Copyright © ${new Date().getFullYear()} by ${escapeXml(author)}. All rights reserved.</p><p>Published for Amazon Kindle &amp; KDP Print.</p>` },
+          { section: 'manuscript', includeInCompile: true, title: 'Chapter 1: Opening', wordTarget: 3100, html: `<p>Begin your story here...</p>` },
+          { section: 'back', includeInCompile: true, title: `Also By ${author}`, wordTarget: 80, html: `<p>Thank you for reading <em>${escapeXml(title)}</em>! Please consider leaving a review on <a href="https://www.amazon.com/">Amazon</a>.</p>` },
+          { section: 'reference', includeInCompile: false, title: `Story Bible: ${title}`, wordTarget: 0, html: `<h2>Core Specs &amp; Cast</h2><p>Track characters, themes, timeline, and continuity notes here.</p>` }
+        ];
+
+        if (accessToken) {
+          setBusyOverlay({ title: `Creating "${title}" in Google Drive...`, detail: 'Building folder, starter Google Docs, Story Bible & book.json...' });
+          try {
+            const folder = await DriveAPI.createFolder(accessToken, title);
+            const docs = [];
+            for (const def of starterDefs) {
+              const created = await DriveAPI.createGoogleDoc(accessToken, folder.id, def.title, def.html);
+              docs.push({
+                id: `gdoc-${created.id}`,
+                section: def.section,
+                title: created.name,
+                content: def.html,
+                synopsis: '',
+                notes: '',
+                status: 'Drafted',
+                wordTarget: def.wordTarget,
+                includeInCompile: def.includeInCompile,
+                driveDocId: created.id,
+                driveUrl: created.webViewLink || `https://docs.google.com/document/d/${created.id}/edit`,
+                version: created.version || 1,
+                modifiedTime: created.modifiedTime,
+                lastSyncedModifiedTime: created.modifiedTime
+              });
+            }
+            const newBook = {
+              id: `drive-${folder.id}`,
+              isDriveSynced: true,
+              driveFolderId: folder.id,
+              driveFolderName: `${folder.name}/`,
+              bookJsonFileId: null,
+              metadata: { title, subtitle, author, copyrightYear: String(new Date().getFullYear()), isbn: '', bookWordTarget: 65000, coverType: accentKey, customCoverDataUrl: '' },
+              theme: { preset: 'sonoma', ...THEME_PRESETS.sonoma, trimSize: '5.5x8.5', showGutterGuides: true, showRunningHeaders: true },
+              docs
+            };
+            const savedJson = await DriveAPI.saveBookJson(accessToken, folder.id, null, buildBookJsonManifest(newBook));
+            newBook.bookJsonFileId = savedJson.id;
+
+            setBooks((prev) => [newBook, ...prev]);
+            setActiveBookId(newBook.id);
+            setActiveDocId(docs.find((d) => d.section === 'manuscript')?.id);
+            setSyncStatus('saved');
+            showToast(`Created Drive folder "${title}/" + 5 Google Docs + book.json!`, 'success');
+          } catch (err) {
+            showToast(`Failed to create book in Drive: ${err.message}`, 'error');
+          } finally {
+            setBusyOverlay(null);
+          }
+          return;
+        }
+
+        // Local Demo Book fallback
+        const id = `local-${Date.now()}`;
+        const nowIso = new Date().toISOString();
+        const docs = starterDefs.map((def, i) => ({
+          id: `${id}-${i}`, section: def.section, title: def.title, content: def.html, synopsis: '', notes: '',
+          status: 'Drafted', wordTarget: def.wordTarget, includeInCompile: def.includeInCompile,
+          driveDocId: null, driveUrl: '', version: 1, modifiedTime: nowIso, lastSyncedModifiedTime: nowIso
+        }));
+        const newBook = {
+          id, isDriveSynced: false, driveFolderId: null, driveFolderName: `${title} (Local)`, bookJsonFileId: null,
+          metadata: { title, subtitle, author, copyrightYear: String(new Date().getFullYear()), isbn: '', bookWordTarget: 65000, coverType: accentKey, customCoverDataUrl: '' },
+          theme: { preset: 'sonoma', ...THEME_PRESETS.sonoma, trimSize: '5.5x8.5', showGutterGuides: true, showRunningHeaders: true },
+          docs
+        };
+        setBooks((prev) => [newBook, ...prev]);
+        setActiveBookId(id);
+        setActiveDocId(docs.find((d) => d.section === 'manuscript')?.id);
+        showToast(`Created local book "${title}"`);
+      };
+
+      const reorderManuscript = (sourceId, targetId) => {
+        if (!sourceId || !targetId || sourceId === targetId) return;
+        updateActiveBook((b) => {
+          const manuscript = b.docs.filter((d) => d.section === 'manuscript');
+          const others = b.docs.filter((d) => d.section !== 'manuscript');
+          const fromIdx = manuscript.findIndex((d) => d.id === sourceId);
+          const toIdx = manuscript.findIndex((d) => d.id === targetId);
+          if (fromIdx === -1 || toIdx === -1) return b;
+          const [moved] = manuscript.splice(fromIdx, 1);
+          manuscript.splice(toIdx, 0, moved);
+          return { ...b, docs: [...others, ...manuscript] };
+        }, true);
+        showToast('Binder order updated in book.json');
+      };
+
+      const moveChapterByStep = (docId, direction) => {
+        const manuscript = activeBook.docs.filter((d) => d.section === 'manuscript');
+        const idx = manuscript.findIndex((d) => d.id === docId);
+        const targetIdx = idx + direction;
+        if (idx === -1 || targetIdx < 0 || targetIdx >= manuscript.length) return;
+        reorderManuscript(docId, manuscript[targetIdx].id);
+      };
+
+      // Conflict resolution actions (works for both real Drive conflicts & simulated conflicts)
+      const resolveConflict = async (choice) => {
+        if (!conflictModal) return;
+        const { bookId, docId, localContent, remoteContent, remoteTime } = conflictModal;
+        setConflictModal(null);
+
+        if (choice === 'remote') {
+          setBooks((prev) =>
+            prev.map((b) =>
+              b.id !== bookId
+                ? b
+                : {
+                    ...b,
+                    docs: b.docs.map((d) =>
+                      d.id === docId
+                        ? { ...d, content: remoteContent, modifiedTime: remoteTime, lastSyncedModifiedTime: remoteTime }
+                        : d
+                    )
+                  }
+            )
+          );
+          setEditorResetKey((k) => k + 1);
+          setSyncStatus('saved');
+          showToast('Loaded remote Google Docs version safely', 'success');
+        } else if (choice === 'merge') {
+          const merged = `${localContent}<div class="scene-break" contenteditable="false">✦ ✦ ✦</div><p><em>[Merged from Google Docs]</em></p>${remoteContent}`;
+          updateDoc(docId, { content: merged, lastSyncedModifiedTime: remoteTime }, false);
+          setEditorResetKey((k) => k + 1);
+          if (accessToken && activeBook.isDriveSynced) {
+            setTimeout(() => syncDocToDrive(bookId, docId, true), 120);
+          } else {
+            setSyncStatus('saved');
+          }
+          showToast('Merged both versions and synced to Drive', 'success');
+        } else {
+          // Keep local & force overwrite Drive
+          if (accessToken && activeBook.isDriveSynced) {
+            await syncDocToDrive(bookId, docId, true);
+          } else {
+            setSyncStatus('saved');
+          }
+          showToast('Kept local version and updated Google Drive', 'success');
+        }
+      };
+
+      // --- WYSIWYG Formatting Commands ---
+      const execFormat = (cmd, value = null) => {
+        if (!activeDoc || activeDoc.section === 'archive' || !editorRef.current) return;
+        editorRef.current.focus();
+        document.execCommand(cmd, false, value);
+        updateDoc(activeDoc.id, { content: editorRef.current.innerHTML }, true);
+      };
+
+      const insertSceneBreak = () => {
+        if (!activeDoc || activeDoc.section === 'archive' || !editorRef.current) return;
+        editorRef.current.focus();
+        const sym = activeBook.theme.sceneBreak === 'rule' ? '────────' : activeBook.theme.sceneBreak;
+        document.execCommand('insertHTML', false, `<div class="scene-break" contenteditable="false">${escapeXml(sym)}</div><p><br></p>`);
+        updateDoc(activeDoc.id, { content: editorRef.current.innerHTML }, true);
+      };
+
+      const handleInsertLink = () => {
+        if (!linkUrlInput.trim()) return;
+        execFormat('createLink', linkUrlInput.trim());
+        setLinkPopoverOpen(false);
+        showToast('Hyperlink inserted');
+      };
+
+      // --- Live KDP Preflight Scanner ---
+      const preflightReport = useMemo(() => {
+        const compiledDocs = activeBook.docs.filter(
+          (d) => ['front', 'manuscript', 'back'].includes(d.section) && d.includeInCompile
+        );
+        const bannedDomains = [
+          'kobo.com', 'barnesandnoble.com', 'apple.com/books',
+          'books2read', 'smashwords', 'draft2digital', 'play.google.com/store/books'
+        ];
+        const kuViolations = [];
+        const placeholderWarnings = [];
+
+        compiledDocs.forEach((doc) => {
+          const content = doc.content || '';
+          const lower = content.toLowerCase();
+          bannedDomains.forEach((domain) => {
+            if (lower.includes(domain)) kuViolations.push({ docId: doc.id, docTitle: doc.title, domain });
+          });
+          const m = content.match(/\[TODO[^\]]*\]|\bTK\b/i);
+          if (m) placeholderWarnings.push({ docId: doc.id, docTitle: doc.title, detail: `Placeholder found: ${m[0]}` });
+          if (/href=["']\s*["']/i.test(content)) placeholderWarnings.push({ docId: doc.id, docTitle: doc.title, detail: 'Empty hyperlink detected' });
+        });
+
+        const untitledChapters = activeBook.docs
+          .filter((d) => d.section === 'manuscript' && d.includeInCompile)
+          .filter((d) => !d.title.trim() || /untitled/i.test(d.title));
+
+        const excludedCount = activeBook.docs.filter((d) => d.section === 'archive' || d.section === 'reference').length;
+        let score = 100;
+        if (kuViolations.length > 0) score -= 35;
+        if (untitledChapters.length > 0) score -= 15;
+        if (placeholderWarnings.length > 0) score -= 15;
+
+        return { score: Math.max(0, score), kuViolations, untitledChapters, placeholderWarnings, excludedCount };
+      }, [activeBook]);
+
+      const handleStripNonAmazonLinks = (docId) => {
+        const doc = activeBook.docs.find((d) => d.id === docId);
+        if (!doc) return;
+        const cleaned = (doc.content || '').replace(
+          /<a[^>]*href=["'][^"']*(kobo\.com|barnesandnoble\.com|apple\.com\/books|books2read|smashwords|draft2digital|play\.google\.com\/store\/books)[^"']*["'][^>]*>.*?<\/a>/gi,
+          ''
+        );
+        updateDoc(docId, { content: cleaned }, true);
+        setEditorResetKey((k) => k + 1);
+        showToast('Stripped non-Amazon retailer link for KU compliance!', 'success');
+      };
+
+      // --- Client-Side Exports ---
+      const handleExportEpub = () => {
+        try {
+          const blob = generateEpub3Blob(activeBook);
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${(activeBook.metadata.title || 'book').replace(/[^a-z0-9]+/gi, '_')}_KDP.epub`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('Downloaded KDP-ready EPUB 3 (.epub)!', 'success');
+        } catch (err) {
+          showToast('EPUB export failed', 'error');
+        }
+      };
+
+      const handleExportPrintPdf = () => {
+        const trim = TRIM_SIZES[activeBook.theme.trimSize] || TRIM_SIZES['5.5x8.5'];
+        const fontCss = FONT_MAP[activeBook.theme.fontFamily] || 'Georgia, serif';
+        const compiledDocs = [
+          ...activeBook.docs.filter((d) => d.section === 'front' && d.includeInCompile),
+          ...activeBook.docs.filter((d) => d.section === 'manuscript' && d.includeInCompile),
+          ...activeBook.docs.filter((d) => d.section === 'back' && d.includeInCompile)
+        ];
+
+        const printWin = window.open('', '_blank', 'width=920,height=720');
+        if (!printWin) {
+          showToast('Allow pop-ups to open the Print-Ready PDF dialog', 'error');
+          return;
+        }
+
+        const pagesHtml = compiledDocs.map((doc) => {
+          const body = renderHtmlForPreview(doc.content, activeBook.theme.sceneBreak);
+          return `<section class="chapter-section ${doc.section === 'manuscript' ? 'manuscript-ch' : ''}">
+            ${doc.section === 'manuscript' ? `<h1 class="ch-title">${escapeXml(doc.title)}</h1>` : ''}
+            <div class="ch-body">${body}</div>
+          </section>`;
+        }).join('');
+
+        const closeScriptTag = '<' + '/script>';
+        const openScriptTag = '<script>';
+
+        printWin.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <title>${escapeXml(activeBook.metadata.title)} — AllTheWords Print (${trim.label})</title>
+  <style>
+    @page { size: ${trim.widthIn}in ${trim.heightIn}in; margin-top: 0.75in; margin-bottom: 0.75in; }
+    @page :left { margin-left: 0.6in; margin-right: 0.85in; }
+    @page :right { margin-left: 0.85in; margin-right: 0.6in; }
+    body { font-family: ${fontCss}; font-size: 11pt; line-height: 1.55; color: #111; margin: 0; }
+    .banner { background: #0b0f14; color: #e2e8f0; padding: 12px 20px; font-family: sans-serif; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+    @media print { .banner { display: none; } }
+    .chapter-section { page-break-before: always; padding: 0.2in 0; }
+    .chapter-section:first-of-type { page-break-before: auto; }
+    .ch-title { text-align: ${activeBook.theme.headerStyle === 'minimal' ? 'left' : 'center'}; font-size: 19pt; margin: 1in 0 0.4in; font-weight: normal; }
+    .ch-body p { margin: 0 0 0.12in; text-indent: ${activeBook.theme.firstLineIndent ? '0.25in' : '0'}; text-align: justify; }
+    .manuscript-ch .ch-body p:first-of-type { text-indent: 0; }
+    ${activeBook.theme.dropCaps ? `.manuscript-ch .ch-body p:first-of-type::first-letter { float: left; font-size: 3em; line-height: 0.85; padding-right: 6px; font-weight: bold; }` : ''}
+    .scene-break { text-align: center !important; text-indent: 0 !important; margin: 0.25in 0 !important; letter-spacing: 0.2em; }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <span><strong>AllTheWords Print-Ready Layout (${trim.label})</strong> — Mirrored KDP gutters applied. Choose "Save as PDF".</span>
+    <button onclick="window.print()" style="background:${accent.primary};color:#0b0f14;border:none;padding:6px 14px;border-radius:6px;cursor:pointer;font-weight:bold;">Print / Save PDF</button>
+  </div>
+  ${pagesHtml}
+  ${openScriptTag}setTimeout(function(){ window.print(); }, 350);${closeScriptTag}
+</body>
+</html>`);
+        printWin.document.close();
+      };
+
+      const handleExportBookJson = () => {
+        const blob = new Blob([JSON.stringify(buildBookJsonManifest(activeBook), null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'book.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Downloaded book.json');
+      };
+
+      const handleCoverUpload = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          updateMetadata({ coverType: 'custom', customCoverDataUrl: reader.result });
+          showToast('Uploaded custom cover image');
+        };
+        reader.readAsDataURL(file);
+      };
+
+      // --- Previewer Computed Lists ---
+      const compiledPreviewDocs = useMemo(
+        () => [
+          ...activeBook.docs.filter((d) => d.section === 'front' && d.includeInCompile),
+          ...activeBook.docs.filter((d) => d.section === 'manuscript' && d.includeInCompile),
+          ...activeBook.docs.filter((d) => d.section === 'back' && d.includeInCompile)
+        ],
+        [activeBook]
+      );
+
+      const currentPreviewDoc = useMemo(() => {
+        return compiledPreviewDocs.find((d) => d.id === previewDocId)
+          || compiledPreviewDocs.find((d) => d.section === 'manuscript')
+          || compiledPreviewDocs[0];
+      }, [compiledPreviewDocs, previewDocId]);
+
+      const currentPreviewIdx = compiledPreviewDocs.findIndex((d) => d.id === currentPreviewDoc?.id);
+
+      const splitForPrintSpread = (html) => {
+        const normalized = renderHtmlForPreview(html, activeBook.theme.sceneBreak);
+        const parser = new DOMParser();
+        const parsed = parser.parseFromString(normalized, 'text/html');
+        const nodes = Array.from(parsed.body.children);
+        if (nodes.length <= 2) {
+          return { left: normalized, right: '<p style="text-align:center;opacity:0.45;font-style:italic;margin-top:42%;">— End of Section —</p>' };
+        }
+        const mid = Math.ceil(nodes.length / 2);
+        return {
+          left: nodes.slice(0, mid).map((n) => n.outerHTML).join(''),
+          right: nodes.slice(mid).map((n) => n.outerHTML).join('')
+        };
+      };
+
+      // --- Surface Styles ---
+      const surfaceBg = darkMode ? 'bg-[#0b0f14] text-slate-100' : 'bg-[#FAF8F5] text-stone-900';
+      const surfacePanel = darkMode ? 'bg-[#111720] border-[#243041]' : 'bg-white border-stone-200';
+      const surfaceSheet = darkMode ? 'bg-[#131922] border-[#243041]' : 'bg-white border-stone-200';
+      const surfaceCard = darkMode ? 'bg-[#161e29] border-[#243041]' : 'bg-stone-50 border-stone-200';
+      const inputStyle = darkMode ? 'bg-[#0d121a] border-[#243041] text-slate-100' : 'bg-stone-50 border-stone-200 text-stone-900';
+      const textMuted = darkMode ? 'text-slate-400' : 'text-stone-500';
+
+      const activeDocWords = countWords(activeDoc?.content);
+      const chapterProgress = activeDoc?.wordTarget > 0 ? Math.min(100, Math.round((activeDocWords / activeDoc.wordTarget) * 100)) : 0;
+      const bookProgress = activeBook.metadata.bookWordTarget > 0 ? Math.min(100, Math.round((totalManuscriptWords / activeBook.metadata.bookWordTarget) * 100)) : 0;
+      const referenceDocs = activeBook.docs.filter((d) => d.section === 'reference');
+
+      // =======================================================================
+      // 13. RENDER
+      // =======================================================================
+
+      return (
+        <div
+          style={{
+            '--accent-primary': accent.primary,
+            '--accent-bright': accent.bright,
+            '--accent-tint': accent.tint,
+            '--accent-border': accent.border
+          }}
+          className={`h-screen w-full flex flex-col overflow-hidden select-none ${surfaceBg} transition-colors duration-200`}
+        >
+          {/* TOP HEADER */}
+          <header className={`h-14 shrink-0 border-b px-3 lg:px-4 flex items-center justify-between gap-2 z-20 ${surfacePanel}`}>
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2 shrink-0">
+                <div
+                  style={{ background: `linear-gradient(135deg, ${accent.gradFrom}, ${accent.gradTo})` }}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-white shadow-sm"
+                >
+                  <Icon name="bookOpen" className="w-4 h-4" />
+                </div>
+                <div className="hidden sm:block leading-tight">
+                  <div className="font-serif font-bold text-base tracking-tight">AllTheWords</div>
+                  <div className={`text-[10px] ${textMuted}`}>Bring-Your-Own-Drive KDP Studio</div>
+                </div>
+              </div>
+
+              <div className="h-5 w-px bg-[#243041] hidden sm:block" />
+
+              {/* Book Switcher */}
+              <div className="relative">
+                <button
+                  onClick={() => setBookMenuOpen((o) => !o)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${surfaceCard}`}
+                >
+                  <Icon name="book" className="w-3.5 h-3.5 shrink-0" style={{ color: accent.bright }} />
+                  <span className="truncate max-w-[110px] md:max-w-[165px]">{activeBook.metadata.title}</span>
+                  <Icon name="chevronDown" className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                </button>
+                {bookMenuOpen && (
+                  <div className={`absolute left-0 mt-1.5 w-64 rounded-xl shadow-2xl border p-1.5 z-50 ${surfacePanel}`}>
+                    <div className={`px-2 py-1 text-[10px] font-semibold uppercase tracking-wider ${textMuted}`}>
+                      Loaded Books
+                    </div>
+                    {books.map((b) => (
+                      <button
+                        key={b.id}
+                        onClick={() => {
+                          setActiveBookId(b.id);
+                          const first = b.docs.find((d) => d.section === 'manuscript') || b.docs[0];
+                          setActiveDocId(first?.id);
+                          setBookMenuOpen(false);
+                        }}
+                        style={b.id === activeBook.id ? { backgroundColor: accent.tint, color: accent.bright } : undefined}
+                        className="w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between hover:bg-white/5"
+                      >
+                        <span className="truncate font-medium">{b.metadata.title}</span>
+                        {b.isDriveSynced && <Icon name="cloud" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Center Mode Tabs */}
+            <nav className={`flex items-center p-1 rounded-xl border ${surfaceCard}`}>
+              {[
+                { id: 'write', label: '1. Write', icon: 'edit' },
+                { id: 'format', label: '2. Format & Preview', icon: 'eye' },
+                { id: 'export', label: '3. Preflight & Export', icon: 'shieldCheck' }
+              ].map((tab) => {
+                const isActive = mode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => {
+                      setMode(tab.id);
+                      if (tab.id !== 'write') setFocusMode(false);
+                    }}
+                    style={isActive ? { backgroundColor: accent.primary, color: '#0b0f14' } : undefined}
+                    className={`flex items-center gap-1.5 px-2.5 lg:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      isActive ? 'shadow-sm' : `${textMuted} hover:text-current`
+                    }`}
+                  >
+                    <Icon name={tab.icon} className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">{tab.label}</span>
+                    <span className="md:hidden">{tab.label.split('.')[0]}</span>
+                    {tab.id === 'export' && preflightReport.kuViolations.length > 0 && (
+                      <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Right Controls */}
+            <div className="flex items-center gap-1.5">
+              {/* Accent Toggle */}
+              <div className={`hidden sm:flex items-center gap-1 p-1 rounded-lg border ${surfaceCard}`} title="Switch Accent Palette">
+                <button
+                  onClick={() => setPrefs((p) => ({ ...p, accentKey: 'teal' }))}
+                  className={`w-5 h-5 rounded-md transition ${accentKey === 'teal' ? 'ring-2 ring-white/80 scale-105' : 'opacity-50 hover:opacity-90'}`}
+                  style={{ background: 'linear-gradient(135deg, #0f766e, #2dd4bf)' }}
+                  title="Teal (Blue-Green)"
+                />
+                <button
+                  onClick={() => setPrefs((p) => ({ ...p, accentKey: 'ember' }))}
+                  className={`w-5 h-5 rounded-md transition ${accentKey === 'ember' ? 'ring-2 ring-white/80 scale-105' : 'opacity-50 hover:opacity-90'}`}
+                  style={{ background: 'linear-gradient(135deg, #dc2626, #fb923c)' }}
+                  title="Ember (Red-Orange)"
+                />
+              </div>
+
+              {/* Real Google Drive Connect / Status Pill */}
+              {!accessToken ? (
+                <button
+                  onClick={() => handleConnectGoogleDrive(false)}
+                  style={{ backgroundColor: accent.primary, color: '#0b0f14' }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm hover:opacity-90 transition"
+                  title="Sign into your Google Drive to load Golden Child"
+                >
+                  <Icon name="cloud" className="w-3.5 h-3.5" />
+                  <span>Connect Google Drive</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => setDriveDrawerOpen(true)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition ${
+                    syncStatus === 'conflict' || syncStatus === 'error'
+                      ? 'bg-rose-500/15 border-rose-500/40 text-rose-400'
+                      : syncStatus === 'saving' || syncStatus === 'dirty'
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                      : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
+                  }`}
+                  title={syncMessage || 'Google Drive Connected'}
+                >
+                  <Icon
+                    name={syncStatus === 'conflict' ? 'alertTriangle' : syncStatus === 'saving' ? 'refresh' : 'cloud'}
+                    className={`w-3.5 h-3.5 ${syncStatus === 'saving' ? 'animate-spin' : ''}`}
+                  />
+                  <span className="hidden xl:inline">
+                    {syncStatus === 'conflict' ? 'Conflict' : syncStatus === 'saving' ? 'Saving...' : syncStatus === 'dirty' ? 'Unsaved' : activeBook.isDriveSynced ? 'Drive Synced' : 'Drive Connected'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                onClick={() => openDriveFolderBrowser()}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${surfaceCard}`}
+                title="Open Existing Google Drive Book Folder"
+              >
+                <Icon name="folderInput" className="w-3.5 h-3.5" style={{ color: accent.bright }} />
+                <span className="hidden lg:inline">Open Folder</span>
+              </button>
+
+              <button
+                onClick={() => setNewBookModalOpen(true)}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${surfaceCard}`}
+                title="Create New Book & Google Drive Folder"
+              >
+                <Icon name="folderPlus" className="w-3.5 h-3.5" style={{ color: accent.bright }} />
+                <span className="hidden lg:inline">+ Book</span>
+              </button>
+
+              {mode === 'write' && (
+                <button
+                  onClick={() => setFocusMode((f) => !f)}
+                  style={focusMode ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined}
+                  className={`p-1.5 rounded-lg border transition ${!focusMode ? surfaceCard : ''}`}
+                  title="Toggle Focus Mode"
+                >
+                  <Icon name={focusMode ? 'minimize' : 'maximize'} className="w-4 h-4" />
+                </button>
+              )}
+
+              <button
+                onClick={() => setPrefs((p) => ({ ...p, darkMode: !p.darkMode }))}
+                className={`p-1.5 rounded-lg border transition ${surfaceCard}`}
+                title={darkMode ? 'Light Mode' : 'Dark Mode'}
+              >
+                <Icon name={darkMode ? 'sun' : 'moon'} className={`w-4 h-4 ${darkMode ? 'text-amber-300' : 'text-slate-600'}`} />
+              </button>
+            </div>
+          </header>
+
+          {/* =================================================================
+              MODE 1: WRITE (3-PANE DRAFTING WORKSPACE)
+             ================================================================= */}
+          {mode === 'write' && (
+            <div className="flex-1 flex min-h-0 overflow-hidden">
+              {/* LEFT SIDEBAR: BINDER */}
+              {!focusMode && (
+                <aside className={`w-64 lg:w-72 shrink-0 border-r flex flex-col min-h-0 ${surfacePanel}`}>
+                  <div className="p-3 border-b border-[#243041]/60 flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider opacity-75 flex items-center gap-1.5">
+                      <Icon name="layers" className="w-3.5 h-3.5" style={{ color: accent.bright }} />
+                      Binder
+                    </span>
+                    <button
+                      onClick={handleCreateChapter}
+                      style={{ backgroundColor: accent.primary, color: '#0b0f14' }}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition hover:opacity-90"
+                    >
+                      <Icon name="plus" className="w-3 h-3" /> Chapter
+                    </button>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto p-2 space-y-2">
+                    {[
+                      { key: 'front', label: 'Front Matter', badge: null },
+                      { key: 'manuscript', label: 'Manuscript', badge: `${totalManuscriptWords.toLocaleString()} w` },
+                      { key: 'back', label: 'Back Matter', badge: null },
+                      { key: 'reference', label: 'Story Bible / Ref', badge: 'Pinned' },
+                      { key: 'archive', label: 'Archive', badge: 'Excluded' }
+                    ].map((sec) => {
+                      const docs = activeBook.docs.filter((d) => d.section === sec.key);
+                      const isOpen = openSections[sec.key];
+                      return (
+                        <div key={sec.key}>
+                          <button
+                            onClick={() => setOpenSections((s) => ({ ...s, [sec.key]: !s[sec.key] }))}
+                            className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs font-semibold hover:bg-white/5 transition"
+                          >
+                            <span className="flex items-center gap-1.5 truncate">
+                              <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} className="w-3.5 h-3.5 opacity-60" />
+                              {sec.label}
+                            </span>
+                            {sec.badge && (
+                              <span
+                                style={sec.key === 'manuscript' ? { backgroundColor: accent.tint, color: accent.bright } : undefined}
+                                className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                                  sec.key === 'archive' ? 'bg-slate-700/40 text-slate-400' : sec.key === 'reference' ? 'bg-indigo-500/20 text-indigo-300' : ''
+                                }`}
+                              >
+                                {sec.badge}
+                              </span>
+                            )}
+                          </button>
+
+                          {isOpen && (
+                            <div className="mt-1 space-y-0.5 pl-2">
+                              {docs.length === 0 && <div className={`text-[11px] italic px-3 py-1 ${textMuted}`}>None</div>}
+                              {docs.map((doc, idx) => {
+                                const isSelected = doc.id === activeDoc?.id;
+                                const isManuscript = sec.key === 'manuscript';
+                                const isDragTarget = dragOverDocId === doc.id && draggedDocId !== doc.id;
+                                return (
+                                  <div
+                                    key={doc.id}
+                                    draggable={isManuscript}
+                                    onDragStart={() => isManuscript && setDraggedDocId(doc.id)}
+                                    onDragOver={(e) => { if (isManuscript) { e.preventDefault(); setDragOverDocId(doc.id); } }}
+                                    onDragLeave={() => setDragOverDocId(null)}
+                                    onDrop={(e) => {
+                                      e.preventDefault();
+                                      if (isManuscript) reorderManuscript(draggedDocId, doc.id);
+                                      setDraggedDocId(null);
+                                      setDragOverDocId(null);
+                                    }}
+                                    onClick={() => setActiveDocId(doc.id)}
+                                    style={
+                                      isDragTarget
+                                        ? { borderColor: accent.primary, backgroundColor: accent.tint }
+                                        : isSelected
+                                        ? { backgroundColor: accent.tint, borderColor: accent.border, color: accent.bright }
+                                        : undefined
+                                    }
+                                    className={`group flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg text-xs cursor-pointer transition border ${
+                                      isSelected ? 'font-semibold' : 'border-transparent hover:bg-white/5'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <Icon name={isManuscript ? 'grip' : 'fileText'} className={`w-3 h-3 shrink-0 ${isManuscript ? 'opacity-30 group-hover:opacity-80 cursor-grab' : 'opacity-50'}`} />
+                                      <span className="truncate">{doc.title}</span>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {isManuscript && (
+                                        <span className={`text-[10px] ${textMuted} group-hover:hidden`}>
+                                          {countWords(doc.content)}w
+                                        </span>
+                                      )}
+                                      <div className="hidden group-hover:flex items-center gap-0.5">
+                                        {isManuscript && (
+                                          <>
+                                            <button onClick={(e) => { e.stopPropagation(); moveChapterByStep(doc.id, -1); }} disabled={idx === 0} className="p-0.5 rounded hover:bg-white/10 disabled:opacity-30" title="Move Up">
+                                              <Icon name="arrowUp" className="w-3 h-3" />
+                                            </button>
+                                            <button onClick={(e) => { e.stopPropagation(); moveChapterByStep(doc.id, 1); }} disabled={idx === docs.length - 1} className="p-0.5 rounded hover:bg-white/10 disabled:opacity-30" title="Move Down">
+                                              <Icon name="arrowDown" className="w-3 h-3" />
+                                            </button>
+                                            <button onClick={(e) => { e.stopPropagation(); updateDoc(doc.id, { section: 'archive', includeInCompile: false }); showToast('Moved to Archive'); }} className="p-0.5 rounded hover:bg-white/10 opacity-70" title="Move to Archive">
+                                              <Icon name="archive" className="w-3 h-3" />
+                                            </button>
+                                          </>
+                                        )}
+                                        {sec.key === 'archive' && (
+                                          <button onClick={(e) => { e.stopPropagation(); updateDoc(doc.id, { section: 'manuscript', includeInCompile: true }); showToast('Restored to Manuscript'); }} className="p-0.5 rounded hover:bg-emerald-500/20 text-emerald-400" title="Restore to Manuscript">
+                                            <Icon name="rotateCcw" className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Quick Story Bible Button */}
+                  <div className="p-2.5 border-t border-[#243041]/60">
+                    <button
+                      onClick={() => { setRightOpen(true); setInspectorTab('bible'); }}
+                      style={{ backgroundColor: accent.tint, borderColor: accent.border, color: accent.bright }}
+                      className="w-full py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-between hover:opacity-90"
+                    >
+                      <span className="flex items-center gap-1.5 truncate">
+                        <Icon name="bookmark" className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{referenceDocs[0]?.title || 'Story Bible'}</span>
+                      </span>
+                      <span className="text-[10px] opacity-80">Pinned</span>
+                    </button>
+                  </div>
+                </aside>
+              )}
+
+              {/* CENTER PANE: LIVE WYSIWYG EDITOR */}
+              <main className="flex-1 flex flex-col min-w-0 min-h-0">
+                <div className={`px-3 py-2 border-b flex items-center justify-between gap-2 flex-wrap ${surfacePanel}`}>
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <button onMouseDown={(e) => { e.preventDefault(); execFormat('bold'); }} className="p-1.5 rounded-md hover:bg-white/10" title="Bold (Ctrl+B)"><Icon name="bold" /></button>
+                    <button onMouseDown={(e) => { e.preventDefault(); execFormat('italic'); }} className="p-1.5 rounded-md hover:bg-white/10" title="Italic (Ctrl+I)"><Icon name="italic" /></button>
+                    <button onMouseDown={(e) => { e.preventDefault(); execFormat('underline'); }} className="p-1.5 rounded-md hover:bg-white/10" title="Underline (Ctrl+U)"><Icon name="underline" /></button>
+                    <button onMouseDown={(e) => { e.preventDefault(); execFormat('formatBlock', 'BLOCKQUOTE'); }} className="p-1.5 rounded-md hover:bg-white/10" title="Blockquote"><Icon name="quote" /></button>
+
+                    <div className="relative">
+                      <button onClick={() => setLinkPopoverOpen((o) => !o)} className="p-1.5 rounded-md hover:bg-white/10" title="Insert Link"><Icon name="link" /></button>
+                      {linkPopoverOpen && (
+                        <div className={`absolute left-0 top-9 z-40 p-2.5 rounded-xl border shadow-2xl w-72 flex gap-1.5 ${surfacePanel}`}>
+                          <input type="url" value={linkUrlInput} onChange={(e) => setLinkUrlInput(e.target.value)} placeholder="https://www.amazon.com/..." className={`flex-1 px-2 py-1 text-xs rounded-md border outline-none ${inputStyle}`} />
+                          <button onClick={handleInsertLink} style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="px-2.5 py-1 rounded-md text-xs font-bold">Add</button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="h-4 w-px bg-[#243041] mx-1" />
+
+                    <button
+                      onMouseDown={(e) => { e.preventDefault(); insertSceneBreak(); }}
+                      style={{ backgroundColor: accent.tint, color: accent.bright, borderColor: accent.border }}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold border hover:opacity-90"
+                    >
+                      <Icon name="sparkles" className="w-3.5 h-3.5" />
+                      <span>Scene Break</span>
+                    </button>
+
+                    <div className="h-4 w-px bg-[#243041] mx-1" />
+                    <button onMouseDown={(e) => { e.preventDefault(); execFormat('undo'); }} className="p-1.5 rounded-md hover:bg-white/10" title="Undo"><Icon name="undo" className="w-3.5 h-3.5" /></button>
+                    <button onMouseDown={(e) => { e.preventDefault(); execFormat('redo'); }} className="p-1.5 rounded-md hover:bg-white/10" title="Redo"><Icon name="redo" className="w-3.5 h-3.5" /></button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {accessToken && activeBook.isDriveSynced && activeDoc?.driveDocId && (
+                      <button
+                        onClick={() => syncDocToDrive(activeBook.id, activeDoc.id, false)}
+                        style={{ backgroundColor: accent.tint, color: accent.bright, borderColor: accent.border }}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-semibold hover:opacity-90"
+                        title="Save directly to Google Doc in place (Ctrl+S)"
+                      >
+                        <Icon name="save" className="w-3.5 h-3.5" /> Save to Drive
+                      </button>
+                    )}
+                    {!focusMode && (
+                      <button onClick={() => setRightOpen((r) => !r)} className={`text-xs px-2.5 py-1 rounded-md border ${surfaceCard}`}>
+                        {rightOpen ? 'Hide Inspector' : 'Show Inspector'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Writing Sheet */}
+                <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-8 select-text">
+                  {activeDoc && (
+                    <div className={`max-w-3xl mx-auto rounded-2xl border shadow-lg px-6 sm:px-12 py-10 ${surfaceSheet}`}>
+                      {activeDoc.section === 'archive' && (
+                        <div className="mb-6 px-3.5 py-2.5 rounded-xl bg-slate-800/60 border border-slate-700 text-xs flex items-center justify-between">
+                          <span className="flex items-center gap-1.5 font-medium text-slate-300">
+                            <Icon name="archive" className="w-3.5 h-3.5" /> Archived Document — Safely Excluded from KDP Compile
+                          </span>
+                          <button onClick={() => updateDoc(activeDoc.id, { section: 'manuscript', includeInCompile: true })} style={{ color: accent.bright }} className="font-semibold hover:underline">
+                            Restore
+                          </button>
+                        </div>
+                      )}
+
+                      <input
+                        type="text"
+                        value={activeDoc.title}
+                        readOnly={activeDoc.section === 'archive'}
+                        onChange={(e) => updateDoc(activeDoc.id, { title: e.target.value }, false)}
+                        onBlur={handleTitleBlurRename}
+                        placeholder="Chapter Title..."
+                        className="w-full bg-transparent font-serif text-2xl sm:text-3xl font-bold outline-none mb-6 pb-4 border-b border-[#243041] tracking-tight"
+                      />
+
+                      <div
+                        ref={editorRef}
+                        contentEditable={activeDoc.section !== 'archive'}
+                        suppressContentEditableWarning
+                        onInput={(e) => updateDoc(activeDoc.id, { content: e.currentTarget.innerHTML }, true)}
+                        style={{ fontFamily: FONT_MAP[activeBook.theme.fontFamily] || 'Georgia, serif' }}
+                        className="atw-editor"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Word Count Footer */}
+                <footer className={`h-10 shrink-0 border-t px-4 flex items-center justify-between text-xs ${surfacePanel}`}>
+                  <div className="flex items-center gap-4">
+                    <span className="flex items-center gap-1.5 font-semibold" style={{ color: accent.bright }}>
+                      <Icon name="sparkles" className="w-3.5 h-3.5" />
+                      +{sessionWordsDelta} words this session
+                    </span>
+                    <div className="hidden sm:flex items-center gap-2">
+                      <span className={textMuted}>
+                        Doc: <strong className="text-current">{activeDocWords.toLocaleString()}</strong>
+                        {activeDoc?.wordTarget > 0 && ` / ${activeDoc.wordTarget.toLocaleString()}`}
+                      </span>
+                      {activeDoc?.wordTarget > 0 && (
+                        <div className="w-20 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                          <div className="h-full rounded-full transition-all" style={{ width: `${chapterProgress}%`, backgroundColor: accent.primary }} />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className={textMuted}>
+                    Book: <strong className="text-current">{totalManuscriptWords.toLocaleString()}</strong> / {activeBook.metadata.bookWordTarget.toLocaleString()} ({bookProgress}%)
+                  </div>
+                </footer>
+              </main>
+
+              {/* RIGHT SIDEBAR: INSPECTOR */}
+              {!focusMode && rightOpen && (
+                <aside className={`w-72 lg:w-80 shrink-0 border-l flex flex-col min-h-0 ${surfacePanel}`}>
+                  <div className="flex border-b border-[#243041]">
+                    {[
+                      { id: 'notes', label: 'Notes' },
+                      { id: 'bible', label: 'Story Bible' },
+                      { id: 'json', label: 'book.json' }
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => setInspectorTab(t.id)}
+                        style={inspectorTab === t.id ? { borderColor: accent.primary, color: accent.bright } : undefined}
+                        className={`flex-1 py-2.5 text-xs font-semibold border-b-2 transition ${inspectorTab === t.id ? '' : `border-transparent ${textMuted}`}`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto p-4 select-text">
+                    {inspectorTab === 'notes' && activeDoc && (
+                      <div className="space-y-4">
+                        {activeDoc.driveUrl && (
+                          <a
+                            href={activeDoc.driveUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ color: accent.bright, borderColor: accent.border, backgroundColor: accent.tint }}
+                            className="flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-semibold hover:opacity-90"
+                          >
+                            <span>Open in Google Docs</span>
+                            <Icon name="externalLink" className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                        <div>
+                          <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${textMuted}`}>Chapter Synopsis</label>
+                          <textarea
+                            rows={4}
+                            value={activeDoc.synopsis || ''}
+                            onChange={(e) => updateDoc(activeDoc.id, { synopsis: e.target.value }, false)}
+                            placeholder="Brief chapter summary..."
+                            className={`w-full p-2.5 rounded-xl text-xs border outline-none resize-none ${inputStyle}`}
+                          />
+                        </div>
+                        <div>
+                          <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${textMuted}`}>Scene Notes &amp; Continuity</label>
+                          <textarea
+                            rows={4}
+                            value={activeDoc.notes || ''}
+                            onChange={(e) => updateDoc(activeDoc.id, { notes: e.target.value }, false)}
+                            placeholder="Reminders, pacing notes..."
+                            className={`w-full p-2.5 rounded-xl text-xs border outline-none resize-none ${inputStyle}`}
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#243041]">
+                          <div>
+                            <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Word Target</label>
+                            <input
+                              type="number" min={0} step={100}
+                              value={activeDoc.wordTarget || 0}
+                              onChange={(e) => updateDoc(activeDoc.id, { wordTarget: Number(e.target.value) }, false)}
+                              className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}
+                            />
+                          </div>
+                          <div className="flex items-end pb-1.5">
+                            <label className="flex items-center gap-2 text-xs cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={activeDoc.includeInCompile}
+                                disabled={activeDoc.section === 'archive' || activeDoc.section === 'reference'}
+                                onChange={(e) => updateDoc(activeDoc.id, { includeInCompile: e.target.checked }, false)}
+                                style={{ accentColor: accent.primary }}
+                              />
+                              <span>Compile</span>
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {inspectorTab === 'bible' && (
+                      <div className="space-y-3">
+                        <div className="relative">
+                          <Icon name="search" className="w-3.5 h-3.5 absolute left-2.5 top-2.5 opacity-50" />
+                          <input
+                            type="text"
+                            value={bibleSearch}
+                            onChange={(e) => setBibleSearch(e.target.value)}
+                            placeholder="Filter Story Bible..."
+                            className={`w-full pl-8 pr-3 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}
+                          />
+                        </div>
+                        {referenceDocs.length === 0 && (
+                          <div className={`text-xs p-3 rounded-xl border ${surfaceCard} ${textMuted}`}>
+                            No Story Bible docs pinned yet. Any Google Doc named <strong>Story Bible: ...</strong> in your Drive folder pins here automatically.
+                          </div>
+                        )}
+                        {referenceDocs
+                          .filter((d) => !bibleSearch.trim() || (d.title + ' ' + d.content).toLowerCase().includes(bibleSearch.toLowerCase()))
+                          .map((refDoc) => (
+                            <div key={refDoc.id} className={`p-3 rounded-xl border space-y-2 ${surfaceCard}`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold truncate" style={{ color: accent.bright }}>{refDoc.title}</span>
+                                <button
+                                  onClick={() => setActiveDocId(refDoc.id)}
+                                  style={{ backgroundColor: accent.tint, color: accent.bright }}
+                                  className="text-[10px] px-2 py-0.5 rounded font-semibold shrink-0"
+                                >
+                                  Edit Doc
+                                </button>
+                              </div>
+                              <div
+                                className="text-xs leading-relaxed opacity-85 space-y-1.5 max-h-[62vh] overflow-y-auto [&_h2]:font-bold [&_h2]:mt-2 [&_h3]:font-bold [&_h3]:mt-2 [&_ul]:list-disc [&_ul]:pl-4 preview-prose"
+                                dangerouslySetInnerHTML={{ __html: refDoc.content }}
+                              />
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
+                    {inspectorTab === 'json' && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className={`text-[11px] font-mono ${textMuted}`}>Drive / book.json</span>
+                          <button onClick={handleExportBookJson} style={{ color: accent.bright }} className="text-[11px] hover:underline flex items-center gap-1 font-semibold">
+                            <Icon name="download" className="w-3 h-3" /> Export
+                          </button>
+                        </div>
+                        <pre className="p-3 rounded-xl bg-[#070a0f] text-teal-300 font-mono text-[11px] leading-relaxed overflow-x-auto border border-[#243041]">
+                          {JSON.stringify(buildBookJsonManifest(activeBook), null, 2)}
+                        </pre>
+                      </div>
+                    )}
+                  </div>
+                </aside>
+              )}
+            </div>
+          )}
+
+          {/* =================================================================
+              MODE 2: FORMAT & PREVIEW
+             ================================================================= */}
+          {mode === 'format' && (
+            <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+              <aside className={`w-full lg:w-96 shrink-0 border-b lg:border-b-0 lg:border-r overflow-y-auto p-4 space-y-5 ${surfacePanel}`}>
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75 mb-2.5 flex items-center gap-1.5">
+                    <Icon name="palette" className="w-3.5 h-3.5" style={{ color: accent.bright }} /> Typography Presets
+                  </h2>
+                  <div className="grid grid-cols-2 gap-2">
+                    {Object.entries(THEME_PRESETS).map(([key, preset]) => {
+                      const sel = activeBook.theme.preset === key;
+                      return (
+                        <button
+                          key={key}
+                          onClick={() => updateTheme({ preset: key, ...preset })}
+                          style={sel ? { borderColor: accent.primary, backgroundColor: accent.tint } : undefined}
+                          className={`p-2.5 rounded-xl border text-left transition ${!sel ? surfaceCard : ''}`}
+                        >
+                          <div className="text-xs font-bold" style={sel ? { color: accent.bright } : undefined}>{preset.name}</div>
+                          <div className={`text-[10px] mt-0.5 leading-snug ${textMuted}`}>{preset.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-3 pt-3 border-t border-[#243041]">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className={`block text-[11px] mb-1 ${textMuted}`}>Font Family</label>
+                      <select value={activeBook.theme.fontFamily} onChange={(e) => updateTheme({ fontFamily: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                        {Object.keys(FONT_MAP).map((f) => <option key={f} value={f}>{f}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={`block text-[11px] mb-1 ${textMuted}`}>Chapter Header</label>
+                      <select value={activeBook.theme.headerStyle} onChange={(e) => updateTheme({ headerStyle: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                        <option value="classic">Centered Classic</option>
+                        <option value="minimal">Minimalist Left</option>
+                        <option value="ornate">Ornate Flourish</option>
+                        <option value="boldRule">Bold Rule</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={`block text-[11px] mb-1 ${textMuted}`}>Scene Break Ornament</label>
+                    <div className="flex gap-1.5">
+                      {['✦ ✦ ✦', '* * *', '❦', '— ◆ —', 'rule'].map((sym) => {
+                        const activeSym = activeBook.theme.sceneBreak === sym;
+                        return (
+                          <button
+                            key={sym}
+                            onClick={() => updateTheme({ sceneBreak: sym })}
+                            style={activeSym ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined}
+                            className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border transition ${!activeSym ? surfaceCard : ''}`}
+                          >
+                            {sym === 'rule' ? '───' : sym}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                      <input type="checkbox" checked={activeBook.theme.dropCaps} onChange={(e) => updateTheme({ dropCaps: e.target.checked })} style={{ accentColor: accent.primary }} />
+                      <span>Drop Caps</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                      <input type="checkbox" checked={activeBook.theme.firstLineIndent} onChange={(e) => updateTheme({ firstLineIndent: e.target.checked })} style={{ accentColor: accent.primary }} />
+                      <span>First-Line Indent</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Trim Sizes */}
+                <div className="space-y-3 pt-3 border-t border-[#243041]">
+                  <h3 className="text-xs font-bold uppercase tracking-wider opacity-75">KDP Print Trim Size</h3>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {Object.entries(TRIM_SIZES).map(([key, t]) => {
+                      const sel = activeBook.theme.trimSize === key;
+                      return (
+                        <button
+                          key={key}
+                          onClick={() => updateTheme({ trimSize: key })}
+                          style={sel ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined}
+                          className={`py-2 px-1.5 rounded-lg text-xs font-semibold border text-center transition ${!sel ? surfaceCard : ''}`}
+                        >
+                          {t.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                      <input type="checkbox" checked={activeBook.theme.showGutterGuides} onChange={(e) => updateTheme({ showGutterGuides: e.target.checked })} style={{ accentColor: accent.primary }} />
+                      <span>Mirrored Gutters</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                      <input type="checkbox" checked={activeBook.theme.showRunningHeaders} onChange={(e) => updateTheme({ showRunningHeaders: e.target.checked })} style={{ accentColor: accent.primary }} />
+                      <span>Running Headers</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Cover */}
+                <div className="space-y-2.5 pt-3 border-t border-[#243041]">
+                  <h3 className="text-xs font-bold uppercase tracking-wider opacity-75">Book Cover</h3>
+                  <div className="flex items-center gap-3">
+                    <div className="w-16 h-24 rounded-lg overflow-hidden border border-[#243041] shrink-0">
+                      <BookCoverSvg type={activeBook.metadata.coverType} title={activeBook.metadata.title} subtitle={activeBook.metadata.subtitle} author={activeBook.metadata.author} customUrl={activeBook.metadata.customCoverDataUrl} />
+                    </div>
+                    <div className="space-y-2 flex-1">
+                      <div className="flex gap-1.5">
+                        <button onClick={() => updateMetadata({ coverType: 'teal' })} className={`px-2 py-1 rounded text-[11px] border ${activeBook.metadata.coverType === 'teal' ? 'border-teal-400 bg-teal-500/15 text-teal-300' : 'border-[#243041]'}`}>Teal</button>
+                        <button onClick={() => updateMetadata({ coverType: 'ember' })} className={`px-2 py-1 rounded text-[11px] border ${activeBook.metadata.coverType === 'ember' ? 'border-orange-400 bg-orange-500/15 text-orange-300' : 'border-[#243041]'}`}>Ember</button>
+                      </div>
+                      <label className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${surfaceCard}`}>
+                        <Icon name="upload" className="w-3 h-3" /> Upload Cover
+                        <input type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Metadata Accordion */}
+                <div className="pt-3 border-t border-[#243041]">
+                  <button onClick={() => setMetaAccordionOpen((o) => !o)} className="w-full flex items-center justify-between text-xs font-bold uppercase tracking-wider opacity-80">
+                    <span>Book Metadata</span>
+                    <Icon name={metaAccordionOpen ? 'chevronDown' : 'chevronRight'} />
+                  </button>
+                  {metaAccordionOpen && (
+                    <div className="mt-3 space-y-2.5">
+                      {[
+                        { key: 'title', label: 'Title' },
+                        { key: 'subtitle', label: 'Subtitle' },
+                        { key: 'author', label: 'Author' },
+                        { key: 'isbn', label: 'Paperback ISBN' }
+                      ].map((field) => (
+                        <div key={field.key}>
+                          <label className={`block text-[11px] mb-0.5 ${textMuted}`}>{field.label}</label>
+                          <input type="text" value={activeBook.metadata[field.key] || ''} onChange={(e) => updateMetadata({ [field.key]: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </aside>
+
+              {/* Device Previewer */}
+              <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
+                <div className={`px-4 py-2.5 border-b flex items-center justify-between flex-wrap gap-2 ${surfacePanel}`}>
+                  <div className={`flex p-1 rounded-lg border ${surfaceCard}`}>
+                    <button
+                      onClick={() => setPreviewDevice('kindle')}
+                      style={previewDevice === 'kindle' ? { backgroundColor: accent.primary, color: '#0b0f14' } : undefined}
+                      className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold ${previewDevice !== 'kindle' ? textMuted : ''}`}
+                    >
+                      <Icon name="tablet" className="w-3.5 h-3.5" /> Kindle E-Reader
+                    </button>
+                    <button
+                      onClick={() => setPreviewDevice('print')}
+                      style={previewDevice === 'print' ? { backgroundColor: accent.primary, color: '#0b0f14' } : undefined}
+                      className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold ${previewDevice !== 'print' ? textMuted : ''}`}
+                    >
+                      <Icon name="bookOpen" className="w-3.5 h-3.5" /> Paperback Print Spread
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => currentPreviewIdx > 0 && setPreviewDocId(compiledPreviewDocs[currentPreviewIdx - 1].id)} disabled={currentPreviewIdx <= 0} className={`p-1.5 rounded-lg border disabled:opacity-30 ${surfaceCard}`}>
+                      <Icon name="chevronLeft" />
+                    </button>
+                    <select value={currentPreviewDoc?.id || ''} onChange={(e) => setPreviewDocId(e.target.value)} className={`px-2.5 py-1.5 rounded-lg text-xs border outline-none max-w-[210px] ${inputStyle}`}>
+                      {compiledPreviewDocs.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
+                    </select>
+                    <button onClick={() => currentPreviewIdx < compiledPreviewDocs.length - 1 && setPreviewDocId(compiledPreviewDocs[currentPreviewIdx + 1].id)} disabled={currentPreviewIdx >= compiledPreviewDocs.length - 1} className={`p-1.5 rounded-lg border disabled:opacity-30 ${surfaceCard}`}>
+                      <Icon name="chevronRight" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-6 flex items-center justify-center">
+                  {previewDevice === 'kindle' && currentPreviewDoc && (
+                    <div className="w-full max-w-[420px] rounded-[2.2rem] bg-[#06090d] p-4 pb-6 shadow-2xl border-4 border-[#1e293b]">
+                      <div className="w-12 h-1 rounded-full bg-slate-700 mx-auto mb-3" />
+                      <div className={`h-[560px] rounded-xl overflow-hidden flex flex-col relative transition-colors ${kindlePaper === 'dark' ? 'bg-[#12161d] text-slate-200' : kindlePaper === 'sepia' ? 'bg-[#F4ECD8] text-[#3B2F2F]' : 'bg-white text-stone-900'}`}>
+                        <div className="px-3.5 py-2 border-b border-current/10 flex items-center justify-between text-[11px]">
+                          <button onClick={() => setKindleTocOpen((o) => !o)} className="flex items-center gap-1 font-semibold">
+                            <Icon name="list" className="w-3.5 h-3.5" /> Go To
+                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button onClick={() => setKindleFontSize((s) => Math.max(12, s - 1))} className="px-1.5 py-0.5 rounded border border-current/20">A-</button>
+                            <button onClick={() => setKindleFontSize((s) => Math.min(22, s + 1))} className="px-1.5 py-0.5 rounded border border-current/20">A+</button>
+                            {['dark', 'sepia', 'light'].map((p) => (
+                              <button key={p} onClick={() => setKindlePaper(p)} style={kindlePaper === p ? { boxShadow: `0 0 0 2px ${accent.primary}` } : undefined} className={`w-4 h-4 rounded-full border border-slate-500 ${p === 'light' ? 'bg-white' : p === 'sepia' ? 'bg-[#F4ECD8]' : 'bg-[#12161d]'}`} />
+                            ))}
+                          </div>
+                        </div>
+
+                        {kindleTocOpen && (
+                          <div className="absolute inset-x-0 top-9 bottom-0 bg-inherit z-20 p-4 overflow-y-auto border-t border-current/10">
+                            <div className="flex items-center justify-between mb-3">
+                              <span className="font-bold text-xs uppercase tracking-wider">Table of Contents</span>
+                              <button onClick={() => setKindleTocOpen(false)}><Icon name="x" /></button>
+                            </div>
+                            <div className="space-y-1">
+                              {compiledPreviewDocs.map((d) => (
+                                <button key={d.id} onClick={() => { setPreviewDocId(d.id); setKindleTocOpen(false); }} className="w-full text-left py-1.5 px-2 rounded hover:bg-current/10 text-xs flex justify-between">
+                                  <span className="truncate">{d.title}</span>
+                                  <span className="opacity-50 uppercase text-[10px]">{d.section}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <div
+                          className={`flex-1 overflow-y-auto px-6 py-6 select-text preview-prose ${activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''} ${activeBook.theme.dropCaps && currentPreviewDoc.section === 'manuscript' ? 'preview-dropcap' : ''}`}
+                          style={{ fontFamily: FONT_MAP[activeBook.theme.fontFamily], fontSize: `${kindleFontSize}px`, lineHeight: 1.65 }}
+                        >
+                          {currentPreviewDoc.section === 'manuscript' && (
+                            <div className={`mb-5 ${activeBook.theme.headerStyle === 'minimal' ? 'text-left' : 'text-center'}`}>
+                              {activeBook.theme.headerStyle === 'ornate' && <div style={{ color: accent.primary }} className="text-sm mb-1">✦ ❦ ✦</div>}
+                              <h2 className="text-xl font-bold leading-snug">{currentPreviewDoc.title}</h2>
+                              {activeBook.theme.headerStyle === 'boldRule' && <div className="w-12 h-0.5 bg-current mx-auto my-2 opacity-60" />}
+                            </div>
+                          )}
+                          <div dangerouslySetInnerHTML={{ __html: renderHtmlForPreview(currentPreviewDoc.content, activeBook.theme.sceneBreak) }} />
+                        </div>
+
+                        <div className="px-4 py-1.5 border-t border-current/10 flex justify-between text-[10px] opacity-60">
+                          <span>Loc {140 + currentPreviewIdx * 92}</span>
+                          <span>{Math.round(((currentPreviewIdx + 1) / Math.max(1, compiledPreviewDocs.length)) * 100)}%</span>
+                        </div>
+                      </div>
+                      <div className="text-center text-[11px] tracking-[0.25em] text-slate-500 mt-3 font-sans">kindle</div>
+                    </div>
+                  )}
+
+                  {previewDevice === 'print' && currentPreviewDoc && (() => {
+                    const trim = TRIM_SIZES[activeBook.theme.trimSize] || TRIM_SIZES['5.5x8.5'];
+                    const spread = splitForPrintSpread(currentPreviewDoc.content);
+                    const leftPageNum = (currentPreviewIdx + 1) * 2;
+                    const pageWidth = Math.round(350 * (trim.aspect / (5.5 / 8.5)));
+                    return (
+                      <div className="flex flex-col items-center gap-3 max-w-full overflow-x-auto py-2">
+                        <div className={`text-xs font-medium ${textMuted}`}>
+                          KDP Paperback Trim: <strong className="text-current">{trim.label}</strong> ({trim.desc}) · Mirrored Inner Gutter Margins
+                        </div>
+                        <div className="flex shadow-2xl rounded-sm overflow-hidden border border-slate-700 bg-[#FBF9F4] text-stone-900">
+                          <div style={{ width: `${pageWidth}px`, height: '520px', fontFamily: FONT_MAP[activeBook.theme.fontFamily] }} className="relative flex flex-col justify-between pl-8 pr-12 py-7 border-r border-stone-300 bg-gradient-to-r from-[#FBF9F4] via-[#FBF9F4] to-stone-200/60">
+                            {activeBook.theme.showGutterGuides && <div style={{ borderColor: accent.primary }} className="pointer-events-none absolute inset-y-6 left-6 right-10 border border-dashed opacity-45" />}
+                            <div className="text-[9px] uppercase tracking-widest text-stone-400 text-center">{activeBook.theme.showRunningHeaders ? activeBook.metadata.author : ''}</div>
+                            <div className={`flex-1 overflow-hidden text-[11.5px] leading-[1.58] mt-3 preview-prose ${activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''} ${activeBook.theme.dropCaps && currentPreviewDoc.section === 'manuscript' ? 'preview-dropcap' : ''}`}>
+                              {currentPreviewDoc.section === 'manuscript' && <h2 className={`text-base font-bold mb-4 ${activeBook.theme.headerStyle === 'minimal' ? 'text-left' : 'text-center'}`}>{currentPreviewDoc.title}</h2>}
+                              <div dangerouslySetInnerHTML={{ __html: spread.left }} />
+                            </div>
+                            <div className="text-[10px] text-stone-500 mt-2 text-center">{leftPageNum}</div>
+                          </div>
+                          <div style={{ width: `${pageWidth}px`, height: '520px', fontFamily: FONT_MAP[activeBook.theme.fontFamily] }} className="relative flex flex-col justify-between pl-12 pr-8 py-7 bg-gradient-to-l from-[#FBF9F4] via-[#FBF9F4] to-stone-200/60">
+                            {activeBook.theme.showGutterGuides && <div style={{ borderColor: accent.primary }} className="pointer-events-none absolute inset-y-6 left-10 right-6 border border-dashed opacity-45" />}
+                            <div className="text-[9px] uppercase tracking-widest text-stone-400 text-center truncate">{activeBook.theme.showRunningHeaders ? activeBook.metadata.title : ''}</div>
+                            <div className={`flex-1 overflow-hidden text-[11.5px] leading-[1.58] mt-3 preview-prose ${activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''}`} dangerouslySetInnerHTML={{ __html: spread.right }} />
+                            <div className="text-[10px] text-stone-500 mt-2 text-center">{leftPageNum + 1}</div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </main>
+            </div>
+          )}
+
+          {/* =================================================================
+              MODE 3: PREFLIGHT & EXPORT
+             ================================================================= */}
+          {mode === 'export' && (
+            <div className="flex-1 overflow-y-auto p-6">
+              <div className="max-w-5xl mx-auto space-y-6">
+                <div className={`rounded-2xl border p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${surfacePanel}`}>
+                  <div className="flex items-center gap-4">
+                    <div style={{ borderColor: accent.border, backgroundColor: accent.tint, color: accent.bright }} className="w-16 h-16 rounded-2xl flex items-center justify-center font-bold text-2xl border">
+                      {preflightReport.score}%
+                    </div>
+                    <div>
+                      <h1 className="font-serif text-xl font-bold">Amazon KDP &amp; Kindle Unlimited Preflight</h1>
+                      <p className={`text-xs mt-0.5 ${textMuted}`}>Live scan of <strong>{activeBook.metadata.title}</strong> ({totalManuscriptWords.toLocaleString()} manuscript words)</p>
+                    </div>
+                  </div>
+                  <button onClick={() => showToast('Preflight refreshed')} className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border ${surfaceCard}`}>
+                    <Icon name="refresh" className="w-3.5 h-3.5" /> Re-run Preflight
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  <div className="lg:col-span-2 space-y-3">
+                    <div className={`rounded-xl border p-4 ${surfacePanel}`}>
+                      <div className="flex items-start gap-3">
+                        <Icon name={preflightReport.kuViolations.length > 0 ? 'xCircle' : 'checkCircle'} className={`w-5 h-5 shrink-0 mt-0.5 ${preflightReport.kuViolations.length > 0 ? 'text-rose-500' : 'text-emerald-400'}`} />
+                        <div className="flex-1">
+                          <div className="text-sm font-bold flex items-center gap-2">
+                            Kindle Unlimited Exclusivity Check
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${preflightReport.kuViolations.length > 0 ? 'bg-rose-500/15 text-rose-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                              {preflightReport.kuViolations.length > 0 ? 'ERROR' : 'PASS'}
+                            </span>
+                          </div>
+                          <p className={`text-xs mt-1 ${textMuted}`}>
+                            {preflightReport.kuViolations.length > 0
+                              ? 'Non-Amazon retailer links detected! KDP Select / KU prohibits linking to competing ebook stores.'
+                              : 'Zero non-Amazon retailer links found across your compiled book.'}
+                          </p>
+                          {preflightReport.kuViolations.map((v, idx) => (
+                            <div key={idx} className="mt-3 p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span>Found <strong>{v.domain}</strong> in <em>{v.docTitle}</em></span>
+                              <div className="flex items-center gap-1.5">
+                                <button onClick={() => { setActiveDocId(v.docId); setMode('write'); }} className={`px-2.5 py-1 rounded-md border font-medium ${surfaceCard}`}>Jump to Doc</button>
+                                <button onClick={() => handleStripNonAmazonLinks(v.docId)} className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-semibold">
+                                  <Icon name="wrench" className="w-3 h-3" /> 1-Click Strip
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className={`rounded-xl border p-4 ${surfacePanel}`}>
+                      <div className="flex items-start gap-3">
+                        <Icon name={preflightReport.placeholderWarnings.length > 0 ? 'alertTriangle' : 'checkCircle'} className={`w-5 h-5 shrink-0 mt-0.5 ${preflightReport.placeholderWarnings.length > 0 ? 'text-amber-400' : 'text-emerald-400'}`} />
+                        <div className="flex-1">
+                          <div className="text-sm font-bold flex items-center gap-2">
+                            Placeholders &amp; Broken Links
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${preflightReport.placeholderWarnings.length > 0 ? 'bg-amber-500/15 text-amber-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                              {preflightReport.placeholderWarnings.length > 0 ? 'WARNING' : 'PASS'}
+                            </span>
+                          </div>
+                          {preflightReport.placeholderWarnings.length === 0 ? (
+                            <p className={`text-xs mt-1 ${textMuted}`}>No [TODO], TK markers, or empty links detected.</p>
+                          ) : (
+                            preflightReport.placeholderWarnings.map((w, i) => (
+                              <div key={i} className="mt-2.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-xs">
+                                <span><strong>{w.docTitle}:</strong> {w.detail}</span>
+                                <button onClick={() => { setActiveDocId(w.docId); setMode('write'); }} style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="px-2.5 py-1 rounded-md font-bold shrink-0">Jump to Doc</button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className={`rounded-xl border p-4 flex items-start gap-3 ${surfacePanel}`}>
+                      <Icon name="checkCircle" className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-sm font-bold">Archive &amp; Story Bible Exclusion Guard</div>
+                        <p className={`text-xs mt-0.5 ${textMuted}`}>
+                          {preflightReport.excludedCount} Reference &amp; Archive docs are excluded and will never compile into your KDP files.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={`rounded-2xl border p-5 space-y-3.5 h-fit ${surfacePanel}`}>
+                    <h2 className="font-serif text-lg font-bold">One-Click Browser Export</h2>
+                    <p className={`text-xs ${textMuted}`}>100% client-side compilation—your manuscript stays private in your browser and Drive.</p>
+                    <button onClick={handleExportEpub} style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90">
+                      <Icon name="download" /> Export KDP EPUB 3 (.epub)
+                    </button>
+                    <button onClick={handleExportPrintPdf} style={{ backgroundColor: accent.tint, color: accent.bright, borderColor: accent.border }} className="w-full py-3 px-4 rounded-xl border font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90">
+                      <Icon name="printer" /> Print-Ready PDF ({TRIM_SIZES[activeBook.theme.trimSize].label})
+                    </button>
+                    <button onClick={handleExportBookJson} className={`w-full py-2.5 px-4 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 ${surfaceCard}`}>
+                      <Icon name="fileJson" style={{ color: accent.bright }} /> Export book.json
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =================================================================
+              MODALS & DRAWERS
+             ================================================================= */}
+
+          {/* 1. REAL GOOGLE DRIVE FOLDER BROWSER & AUTO-SORT IMPORT MODAL */}
+          {folderBrowserOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+              <div className={`w-full max-w-2xl rounded-2xl border shadow-2xl p-6 space-y-4 max-h-[88vh] flex flex-col ${surfacePanel}`}>
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif text-lg font-bold flex items-center gap-2">
+                    <Icon name="folderInput" className="w-5 h-5" style={{ color: accent.bright }} />
+                    {previewImportFolder ? `Auto-Sort Preview: ${previewImportFolder.folder.name}` : 'Open Google Drive Book Folder'}
+                  </h3>
+                  <button onClick={() => setFolderBrowserOpen(false)} className="p-1 rounded hover:bg-white/10"><Icon name="x" /></button>
+                </div>
+
+                {!previewImportFolder ? (
+                  <>
+                    <form
+                      onSubmit={(e) => { e.preventDefault(); openDriveFolderBrowser(accessToken, folderSearch); }}
+                      className="flex gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={folderSearch}
+                        onChange={(e) => setFolderSearch(e.target.value)}
+                        placeholder="Search your Drive folders (e.g., Golden Child)..."
+                        className={`flex-1 px-3 py-2 rounded-xl text-xs border outline-none ${inputStyle}`}
+                      />
+                      <button type="submit" style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="px-4 py-2 rounded-xl text-xs font-bold">
+                        Search
+                      </button>
+                    </form>
+
+                    <div className="flex-1 overflow-y-auto space-y-1.5 min-h-[240px]">
+                      {loadingFolders && <div className={`text-xs text-center py-10 ${textMuted}`}>Scanning your Google Drive folders...</div>}
+                      {!loadingFolders && driveFolders.length === 0 && (
+                        <div className={`text-xs text-center py-10 ${textMuted}`}>No matching folders found in Google Drive.</div>
+                      )}
+                      {!loadingFolders && driveFolders.map((folder) => (
+                        <button
+                          key={folder.id}
+                          onClick={() => handleInspectDriveFolder(folder)}
+                          className={`w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs hover:opacity-90 transition ${surfaceCard}`}
+                        >
+                          <span className="flex items-center gap-2.5 font-semibold truncate">
+                            <Icon name="folder" className="w-4 h-4 shrink-0" style={{ color: accent.bright }} />
+                            <span className="truncate">{folder.name}</span>
+                          </span>
+                          <span className={`text-[10px] shrink-0 ${textMuted}`}>
+                            {new Date(folder.modifiedTime).toLocaleDateString()} →
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className={`text-xs ${textMuted}`}>
+                      Found <strong>{previewImportFolder.files.length} Google Docs</strong> in <strong>/{previewImportFolder.folder.name}/</strong>
+                      {previewImportFolder.bookJsonFile ? ' · Existing book.json detected (will restore binder order).' : ' · Auto-sorted below (will generate book.json).'}
+                    </p>
+                    <div className="flex-1 overflow-y-auto space-y-1.5 min-h-[220px]">
+                      {previewImportFolder.files.map((f) => (
+                        <div key={f.id} className={`px-3 py-2 rounded-xl border flex items-center justify-between text-xs ${surfaceCard}`}>
+                          <span className="flex items-center gap-2 truncate font-medium">
+                            <Icon name="fileText" className="w-3.5 h-3.5 shrink-0" style={{ color: accent.bright }} />
+                            <span className="truncate">{f.name}</span>
+                          </span>
+                          <span
+                            style={f.section === 'manuscript' ? { backgroundColor: accent.tint, color: accent.bright } : undefined}
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-semibold shrink-0 ${
+                              f.section === 'reference' ? 'bg-indigo-500/20 text-indigo-300' : f.section === 'archive' ? 'bg-slate-700/50 text-slate-400' : f.section === 'front' || f.section === 'back' ? 'bg-emerald-500/20 text-emerald-300' : ''
+                            }`}
+                          >
+                            → {f.badge}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex justify-between pt-2">
+                      <button onClick={() => setPreviewImportFolder(null)} className={`px-3.5 py-2 rounded-xl border text-xs font-semibold ${surfaceCard}`}>
+                        ← Back to Folders
+                      </button>
+                      <button
+                        onClick={handleConfirmImportFolder}
+                        style={{ backgroundColor: accent.primary, color: '#0b0f14' }}
+                        className="px-5 py-2 rounded-xl text-xs font-bold hover:opacity-90"
+                      >
+                        Load Book &amp; Sync Live
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 2. GOOGLE DRIVE SYNC & OAUTH SETTINGS DRAWER */}
+          {driveDrawerOpen && (
+            <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[2px]">
+              <div className={`w-full max-w-md h-full border-l shadow-2xl p-6 flex flex-col justify-between ${surfacePanel}`}>
+                <div className="space-y-5 overflow-y-auto">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-serif text-lg font-bold flex items-center gap-2">
+                      <Icon name="cloud" className="w-5 h-5 text-emerald-400" /> Google Drive Sync
+                    </h3>
+                    <button onClick={() => setDriveDrawerOpen(false)} className="p-1 rounded-lg hover:bg-white/10"><Icon name="x" /></button>
+                  </div>
+
+                  {driveUser && (
+                    <div className={`p-3.5 rounded-xl border space-y-2 text-xs ${surfaceCard}`}>
+                      <div className="flex justify-between"><span className={textMuted}>Signed in as:</span><span className="font-semibold">{driveUser.emailAddress}</span></div>
+                      <div className="flex justify-between"><span className={textMuted}>Book Folder:</span><span className="font-semibold">{activeBook.driveFolderName}</span></div>
+                      <div className="flex justify-between"><span className={textMuted}>Active Doc:</span><span className="font-semibold truncate max-w-[190px]">{activeDoc?.title}</span></div>
+                      <div className="flex justify-between"><span className={textMuted}>Last Synced:</span><span className="font-mono text-[10px]">{activeDoc?.lastSyncedModifiedTime ? new Date(activeDoc.lastSyncedModifiedTime).toLocaleTimeString() : 'Local only'}</span></div>
+                    </div>
+                  )}
+
+                  {/* Current Origin Helper for Google Cloud Console */}
+                  <div style={{ borderColor: accent.border, backgroundColor: accent.tint }} className="p-4 rounded-xl border space-y-2">
+                    <div className="text-xs font-bold" style={{ color: accent.bright }}>Google Cloud Authorized Origin</div>
+                    <p className="text-[11px] opacity-85">
+                      Make sure this exact origin URL is listed under <strong>Authorized JavaScript origins</strong> in your Google Cloud OAuth Client:
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <code className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0b0f14] text-[11px] font-mono truncate border border-[#243041]">
+                        {window.location.origin}
+                      </code>
+                      <button
+                        onClick={() => { navigator.clipboard?.writeText(window.location.origin); showToast('Copied origin URL!'); }}
+                        className={`p-1.5 rounded-lg border ${surfaceCard}`}
+                        title="Copy Origin URL"
+                      >
+                        <Icon name="copy" className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* OAuth Client ID Input */}
+                  <div className="space-y-1.5">
+                    <label className={`block text-[11px] font-semibold uppercase tracking-wider ${textMuted}`}>Google OAuth Client ID</label>
+                    <input
+                      type="text"
+                      value={googleClientId}
+                      onChange={(e) => {
+                        setGoogleClientId(e.target.value);
+                        try { localStorage.setItem(STORAGE_KEY_CLIENT_ID, e.target.value); } catch (err) {}
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-[11px] font-mono border outline-none ${inputStyle}`}
+                    />
+                  </div>
+
+                  {accessToken && activeBook.isDriveSynced && activeDoc?.driveDocId && (
+                    <button
+                      onClick={() => { setDriveDrawerOpen(false); syncDocToDrive(activeBook.id, activeDoc.id, false); }}
+                      style={{ backgroundColor: accent.primary, color: '#0b0f14' }}
+                      className="w-full py-2.5 rounded-xl text-xs font-bold"
+                    >
+                      Check modifiedTime &amp; Save Active Doc Now
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-[#243041]">
+                  {accessToken ? (
+                    <button onClick={handleSignOutDrive} className="w-full py-2 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-300 text-xs font-semibold flex items-center justify-center gap-1.5">
+                      <Icon name="logOut" className="w-3.5 h-3.5" /> Disconnect Google Drive
+                    </button>
+                  ) : (
+                    <button onClick={() => { setDriveDrawerOpen(false); handleConnectGoogleDrive(false); }} style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="w-full py-2.5 rounded-xl text-xs font-bold">
+                      Sign in with Google Drive
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3. REAL MODIFIEDTIME CONFLICT RESOLUTION MODAL */}
+          {conflictModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+              <div className={`w-full max-w-2xl rounded-2xl border shadow-2xl p-6 space-y-4 ${surfacePanel}`}>
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-xl bg-rose-500/15 text-rose-400"><Icon name="alertTriangle" className="w-6 h-6" /></div>
+                  <div>
+                    <h3 className="font-serif text-lg font-bold">External Edit Conflict Detected</h3>
+                    <p className={`text-xs mt-0.5 ${textMuted}`}>
+                      <strong>{conflictModal.docTitle}</strong> was modified in Google Docs (e.g., mobile or another tab) since your last sync. Choose how to resolve without losing work:
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto text-xs">
+                  <div className={`p-3 rounded-xl border space-y-1.5 ${surfaceCard}`}>
+                    <div className="font-bold">Local Browser ({new Date(conflictModal.localTime).toLocaleTimeString()})</div>
+                    <div className="opacity-85 leading-relaxed preview-prose" dangerouslySetInnerHTML={{ __html: conflictModal.localContent }} />
+                  </div>
+                  <div style={{ borderColor: accent.border, backgroundColor: accent.tint }} className="p-3 rounded-xl border space-y-1.5">
+                    <div className="font-bold" style={{ color: accent.bright }}>Google Docs Remote ({new Date(conflictModal.remoteTime).toLocaleTimeString()})</div>
+                    <div className="opacity-95 leading-relaxed preview-prose" dangerouslySetInnerHTML={{ __html: conflictModal.remoteContent }} />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-2">
+                  <button onClick={() => resolveConflict('local')} className={`px-3.5 py-2 rounded-lg border text-xs font-semibold ${surfaceCard}`}>Keep Local &amp; Overwrite Drive</button>
+                  <button onClick={() => resolveConflict('merge')} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Merge Both Safely</button>
+                  <button onClick={() => resolveConflict('remote')} style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="px-3.5 py-2 rounded-lg text-xs font-bold">Accept Remote Version</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 4. NEW BOOK MODAL */}
+          {newBookModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+              <form onSubmit={handleCreateNewBook} className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4 ${surfacePanel}`}>
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif text-lg font-bold">Create New Book {accessToken ? 'in Google Drive' : '(Local)'}</h3>
+                  <button type="button" onClick={() => setNewBookModalOpen(false)}><Icon name="x" /></button>
+                </div>
+                <p className={`text-xs ${textMuted}`}>
+                  Automatically creates a book folder, Title &amp; Copyright pages, Chapter 1, Story Bible, Back Matter, and <code>book.json</code>.
+                </p>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Book Title</label>
+                    <input required type="text" value={newBookForm.title} onChange={(e) => setNewBookForm({ ...newBookForm, title: e.target.value })} placeholder="e.g., Next Novel" className={`w-full px-3 py-2 rounded-lg text-xs border outline-none ${inputStyle}`} />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Subtitle</label>
+                    <input type="text" value={newBookForm.subtitle} onChange={(e) => setNewBookForm({ ...newBookForm, subtitle: e.target.value })} className={`w-full px-3 py-2 rounded-lg text-xs border outline-none ${inputStyle}`} />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Author Name</label>
+                    <input type="text" value={newBookForm.author} onChange={(e) => setNewBookForm({ ...newBookForm, author: e.target.value })} placeholder="Your Pen Name" className={`w-full px-3 py-2 rounded-lg text-xs border outline-none ${inputStyle}`} />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button type="button" onClick={() => setNewBookModalOpen(false)} className={`px-3.5 py-2 rounded-lg text-xs border ${surfaceCard}`}>Cancel</button>
+                  <button type="submit" style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="px-4 py-2 rounded-lg text-xs font-bold">
+                    Create Book
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* BUSY PROGRESS OVERLAY */}
+          {busyOverlay && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+              <div className={`w-full max-w-sm rounded-2xl border p-6 text-center space-y-3 shadow-2xl ${surfacePanel}`}>
+                <Icon name="refresh" className="w-8 h-8 mx-auto animate-spin" style={{ color: accent.bright }} />
+                <div className="font-serif text-lg font-bold">{busyOverlay.title}</div>
+                <div className={`text-xs ${textMuted}`}>{busyOverlay.detail}</div>
+              </div>
+            </div>
+          )}
+
+          {/* TOAST NOTIFICATION */}
+          {toast && (
+            <div style={{ borderColor: accent.border }} className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-[#0d121a] text-slate-100 text-xs font-medium shadow-2xl border flex items-center gap-2 max-w-md">
+              <Icon name={toast.tone === 'error' ? 'alertTriangle' : 'checkCircle'} className={`w-4 h-4 shrink-0 ${toast.tone === 'error' ? 'text-rose-400' : ''}`} style={toast.tone !== 'error' ? { color: accent.bright } : undefined} />
+              <span>{toast.message}</span>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(
+      <ErrorBoundary>
+        <AllTheWordsApp />
+      </ErrorBoundary>
+    );
+  </script>
+</body>
+</html>
