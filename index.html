@@ -445,7 +445,8 @@
         printLeadIn: theme.printLeadIn || 'none',
         printRunningHeaderStyle: theme.printRunningHeaderStyle || (theme.showRunningHeaders === false ? 'none' : 'author-title'),
         printPageNumberPos: theme.printPageNumberPos || 'bottom-center',
-        printStartRecto: Boolean(theme.printStartRecto)
+        printStartRecto: Boolean(theme.printStartRecto),
+        printHideHeaderOnChapterStart: theme.printHideHeaderOnChapterStart !== false
       };
     }
 
@@ -2081,7 +2082,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
           ...activeBook.docs.filter((d) => d.section === 'back' && d.includeInCompile)
         ];
 
-        const printWin = window.open('', '_blank', 'width=920,height=720');
+        const printWin = window.open('', '_blank', 'width=940,height=740');
         if (!printWin) {
           showToast('Allow pop-ups to open the Print-Ready PDF dialog', 'error');
           return;
@@ -2092,65 +2093,211 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
           if (doc.section === 'manuscript') {
             body = applyPrintLeadIn(body, pt.printLeadIn);
           }
+
+          const parsedChap = parseChapterTitle(doc.title);
+          const leftHdrText = pt.printRunningHeaderStyle === 'none'
+            ? ''
+            : pt.printRunningHeaderStyle === 'author-title'
+            ? (activeBook.metadata.author || '')
+            : (activeBook.metadata.title || '');
+          const rightHdrText = pt.printRunningHeaderStyle === 'none'
+            ? ''
+            : pt.printRunningHeaderStyle === 'author-title'
+            ? (activeBook.metadata.title || '')
+            : (parsedChap.name || doc.title || '');
+
+          if (doc.section === 'front') {
+            return `<section class="chapter-section front-matter-sec">
+              <div class="ch-body">${body}</div>
+            </section>`;
+          }
+
           const headerHtml = doc.section === 'manuscript'
             ? renderPrintChapterHeaderHtml(doc.title, activeBook.theme, true)
             : '';
-          return `<section class="chapter-section ${doc.section === 'manuscript' ? 'manuscript-ch' : ''}">
-            ${headerHtml}
+
+          return `<section class="chapter-section ${doc.section === 'manuscript' ? 'manuscript-ch' : 'back-matter-sec'}">
+            <div class="chapter-opener" data-left-header="${escapeXml(leftHdrText)}" data-right-header="${escapeXml(rightHdrText)}">
+              <span class="chapter-right-hdr-setter" data-right-header="${escapeXml(rightHdrText)}"></span>
+              ${headerHtml}
+            </div>
             <div class="ch-body">${body}</div>
           </section>`;
         }).join('');
 
         const closeScriptTag = '<' + '/script>';
         const openScriptTag = '<script>';
-        const leftHeaderContent = pt.printRunningHeaderStyle === 'none'
-          ? '""'
+        const headerStringMode = pt.printHideHeaderOnChapterStart ? ', first-except' : '';
+        const pagedLeftHeaderContent = pt.printRunningHeaderStyle === 'none' ? 'none' : `string(left-hdr${headerStringMode})`;
+        const pagedRightHeaderContent = pt.printRunningHeaderStyle === 'none' ? 'none' : `string(right-hdr${headerStringMode})`;
+
+        const fallbackLeftHeaderContent = pt.printRunningHeaderStyle === 'none'
+          ? 'none'
           : `"${escapeXml(pt.printRunningHeaderStyle === 'author-title' ? activeBook.metadata.author : activeBook.metadata.title)}"`;
-        const rightHeaderContent = pt.printRunningHeaderStyle === 'none'
-          ? '""'
+        const fallbackRightHeaderContent = pt.printRunningHeaderStyle === 'none'
+          ? 'none'
           : `"${escapeXml(activeBook.metadata.title)}"`;
 
         const pageNumberCss = pt.printPageNumberPos === 'top-outer'
-          ? `@page :left { @top-left { content: counter(page); font-size: 9pt; color: #57534e; } } @page :right { @top-right { content: counter(page); font-size: 9pt; color: #57534e; } }`
+          ? `@page :left { @top-left { content: counter(page); font-family: ${fontCss}; font-size: 9pt; color: #57534e; } } @page :right { @top-right { content: counter(page); font-family: ${fontCss}; font-size: 9pt; color: #57534e; } }`
           : pt.printPageNumberPos === 'bottom-outer'
-          ? `@page :left { @bottom-left { content: counter(page); font-size: 9pt; color: #57534e; } } @page :right { @bottom-right { content: counter(page); font-size: 9pt; color: #57534e; } }`
-          : `@page { @bottom-center { content: counter(page); font-size: 9pt; color: #57534e; } }`;
+          ? `@page :left { @bottom-left { content: counter(page); font-family: ${fontCss}; font-size: 9pt; color: #57534e; } } @page :right { @bottom-right { content: counter(page); font-family: ${fontCss}; font-size: 9pt; color: #57534e; } }`
+          : `@page { @bottom-center { content: counter(page); font-family: ${fontCss}; font-size: 9pt; color: #57534e; } }`;
+
+        const sharedBodyCss = `
+          body { font-family: ${fontCss}; font-size: 11pt; line-height: 1.55; color: #1c1917; margin: 0; }
+          .chapter-section { page-break-before: ${pt.printStartRecto ? 'right' : 'always'}; break-before: ${pt.printStartRecto ? 'right' : 'page'}; padding: 0.05in 0; }
+          .chapter-section:first-of-type { page-break-before: auto; break-before: auto; }
+          .front-matter-sec { page: frontmatter; page-break-before: always; break-before: page; }
+          .front-matter-sec:first-of-type { page-break-before: auto; break-before: auto; }
+          .chapter-opener { string-set: left-hdr attr(data-left-header); }
+          .chapter-right-hdr-setter { string-set: right-hdr attr(data-right-header); display: block; height: 0; overflow: hidden; }
+          .ch-body p { margin: 0 0 0.12in; text-indent: ${activeBook.theme.firstLineIndent ? '0.25in' : '0'}; text-align: justify; }
+          .manuscript-ch .ch-body p:first-of-type { text-indent: 0; }
+          .print-lead-caps { font-variant: small-caps; letter-spacing: 0.06em; font-size: 1.05em; }
+          ${pt.printLeadIn === 'dropcap' ? `.manuscript-ch .ch-body p:first-of-type::first-letter { float: left; font-size: 3.1em; line-height: 0.84; padding-right: 6px; padding-top: 2px; font-weight: bold; }` : ''}
+          .scene-break { text-align: center !important; text-indent: 0 !important; margin: 0.25in 0 !important; letter-spacing: 0.2em; }
+        `;
+
+        const printCss = `
+          @page { size: ${trim.widthIn}in ${trim.heightIn}in; margin-top: 0.78in; margin-bottom: 0.78in; }
+          @page :left {
+            margin-left: 0.6in; margin-right: 0.85in;
+            @top-center { content: ${pagedLeftHeaderContent}; font-family: ${fontCss}; font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; color: #78716c; }
+          }
+          @page :right {
+            margin-left: 0.85in; margin-right: 0.6in;
+            @top-center { content: ${pagedRightHeaderContent}; font-family: ${fontCss}; font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; color: #78716c; }
+          }
+          ${pageNumberCss}
+          @page frontmatter {
+            @top-center { content: none; }
+            @top-left { content: none; }
+            @top-right { content: none; }
+          }
+          @page :blank {
+            @top-center { content: none; }
+            @top-left { content: none; }
+            @top-right { content: none; }
+            @bottom-center { content: none; }
+            @bottom-left { content: none; }
+            @bottom-right { content: none; }
+          }
+          ${sharedBodyCss}
+        `;
+
+        const fallbackCss = `
+          @page { size: ${trim.widthIn}in ${trim.heightIn}in; margin-top: 0.78in; margin-bottom: 0.78in; }
+          @page :left {
+            margin-left: 0.6in; margin-right: 0.85in;
+            @top-center { content: ${fallbackLeftHeaderContent}; font-family: ${fontCss}; font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; color: #78716c; }
+          }
+          @page :right {
+            margin-left: 0.85in; margin-right: 0.6in;
+            @top-center { content: ${fallbackRightHeaderContent}; font-family: ${fontCss}; font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; color: #78716c; }
+          }
+          ${pageNumberCss}
+          ${pt.printHideHeaderOnChapterStart ? '@page :first { @top-center { content: none; } }' : ''}
+          ${sharedBodyCss}
+        `;
+
+        const safeJson = (val) => JSON.stringify(val).replace(/<\//g, '<\\/');
+        const popupScript = [
+          'window.PagedConfig = { auto: false };',
+          '(function(){',
+          '  var printCss = ' + safeJson(printCss) + ';',
+          '  var fallbackCss = ' + safeJson(fallbackCss) + ';',
+          '  var hideOnChapterStart = ' + (pt.printHideHeaderOnChapterStart ? 'true' : 'false') + ';',
+          '  var labelPrefix = ' + safeJson(`AllTheWords Print-Ready PDF (${trim.label}) · `) + ';',
+          '  var rendered = false;',
+          '  function showFallback(note) {',
+          '    if (rendered) return;',
+          '    rendered = true;',
+          '    var st = document.createElement("style");',
+          '    st.textContent = fallbackCss;',
+          '    document.head.appendChild(st);',
+          '    var src = document.getElementById("book-source");',
+          '    var root = document.getElementById("paged-root");',
+          '    root.className = "fallback-mode";',
+          '    root.innerHTML = src ? src.innerHTML : "";',
+          '    var status = document.getElementById("print-status");',
+          '    if (status && note) status.textContent = note;',
+          '    var btn = document.getElementById("print-btn");',
+          '    if (btn) { btn.disabled = false; btn.textContent = "Print / Save PDF"; }',
+          '    setTimeout(function(){ window.print(); }, 350);',
+          '  }',
+          '  function runPaged() {',
+          '    if (rendered || !window.Paged || !window.Paged.Previewer) { showFallback("Print-ready layout ready (native browser print)."); return; }',
+          '    rendered = true;',
+          '    try {',
+          '      if (window.Paged.Handler && window.Paged.registerHandlers) {',
+          '        class AllTheWordsPrintHandler extends window.Paged.Handler {',
+          '          afterPageLayout(pageElement) {',
+          '            var isChapterStart = !!pageElement.querySelector(".chapter-opener");',
+          '            var isFrontMatter = !!pageElement.querySelector(".front-matter-sec");',
+          '            if ((hideOnChapterStart && isChapterStart) || isFrontMatter) {',
+          '              var topCenter = pageElement.querySelector(".pagedjs_margin-top-center");',
+          '              if (topCenter) topCenter.style.visibility = "hidden";',
+          '            }',
+          '          }',
+          '        }',
+          '        window.Paged.registerHandlers(AllTheWordsPrintHandler);',
+          '      }',
+          '      var fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();',
+          '      fontsReady.then(function(){',
+          '        var previewer = new window.Paged.Previewer();',
+          '        var src = document.getElementById("book-source");',
+          '        var root = document.getElementById("paged-root");',
+          '        return previewer.preview(src.innerHTML, [{ "https://allthewords.local/print.css": printCss }], root);',
+          '      }).then(function(flow){',
+          '        var status = document.getElementById("print-status");',
+          '        if (status) status.textContent = labelPrefix + flow.total + " pages ready" + (hideOnChapterStart ? " · Running headers hidden on chapter starts" : "");',
+          '        var btn = document.getElementById("print-btn");',
+          '        if (btn) { btn.disabled = false; btn.textContent = "Print / Save PDF"; }',
+          '        setTimeout(function(){ window.print(); }, 350);',
+          '      }).catch(function(){ rendered = false; showFallback("Print-ready layout ready (native browser print)."); });',
+          '    } catch (e) { rendered = false; showFallback("Print-ready layout ready (native browser print)."); }',
+          '  }',
+          '  var s = document.createElement("script");',
+          '  s.src = "https://cdn.jsdelivr.net/npm/pagedjs@0.4.3/dist/paged.polyfill.js";',
+          '  s.onload = runPaged;',
+          '  s.onerror = function(){ showFallback("Offline print mode ready."); };',
+          '  document.head.appendChild(s);',
+          '})();'
+        ].join('\n');
 
         printWin.document.write(`<!DOCTYPE html>
 <html>
 <head>
+  <meta charset="UTF-8" />
   <title>${escapeXml(activeBook.metadata.title)} — AllTheWords Print (${trim.label})</title>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet" />
   <style>
-    @page { size: ${trim.widthIn}in ${trim.heightIn}in; margin-top: 0.78in; margin-bottom: 0.78in; }
-    @page :left {
-      margin-left: 0.6in; margin-right: 0.85in;
-      @top-center { content: ${leftHeaderContent}; font-family: ${fontCss}; font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; color: #78716c; }
+    body { margin: 0; background: #0f172a; font-family: ${fontCss}; }
+    .banner { position: sticky; top: 0; z-index: 9999; background: #0b0f14; color: #e2e8f0; border-bottom: 1px solid #243041; padding: 12px 20px; font-family: system-ui, -apple-system, sans-serif; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .banner button { background: ${accent.primary}; color: #0b0f14; border: none; padding: 7px 15px; border-radius: 7px; cursor: pointer; font-weight: 700; font-size: 12px; }
+    .banner button:disabled { opacity: 0.55; cursor: wait; }
+    #paged-root { padding: 28px 16px 48px; }
+    #paged-root.fallback-mode { max-width: 7in; margin: 24px auto; background: #fff; padding: 0.75in; box-shadow: 0 20px 50px rgba(0,0,0,0.45); }
+    .pagedjs_pages { display: flex; flex-direction: column; align-items: center; gap: 24px; }
+    .pagedjs_page { background: #ffffff; box-shadow: 0 18px 42px rgba(0,0,0,0.45); }
+    @media print {
+      body { background: #ffffff !important; }
+      .banner { display: none !important; }
+      #paged-root, #paged-root.fallback-mode { padding: 0 !important; margin: 0 !important; max-width: none !important; box-shadow: none !important; }
+      .pagedjs_pages { display: block !important; gap: 0 !important; }
+      .pagedjs_page { box-shadow: none !important; margin: 0 !important; }
     }
-    @page :right {
-      margin-left: 0.85in; margin-right: 0.6in;
-      @top-center { content: ${rightHeaderContent}; font-family: ${fontCss}; font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; color: #78716c; }
-    }
-    ${pageNumberCss}
-    body { font-family: ${fontCss}; font-size: 11pt; line-height: 1.55; color: #1c1917; margin: 0; }
-    .banner { background: #0b0f14; color: #e2e8f0; padding: 12px 20px; font-family: sans-serif; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
-    @media print { .banner { display: none; } }
-    .chapter-section { page-break-before: ${pt.printStartRecto ? 'right' : 'always'}; break-before: ${pt.printStartRecto ? 'right' : 'page'}; padding: 0.1in 0; }
-    .chapter-section:first-of-type { page-break-before: auto; break-before: auto; }
-    .ch-body p { margin: 0 0 0.12in; text-indent: ${activeBook.theme.firstLineIndent ? '0.25in' : '0'}; text-align: justify; }
-    .manuscript-ch .ch-body p:first-of-type { text-indent: 0; }
-    .print-lead-caps { font-variant: small-caps; letter-spacing: 0.06em; font-size: 1.05em; }
-    ${pt.printLeadIn === 'dropcap' ? `.manuscript-ch .ch-body p:first-of-type::first-letter { float: left; font-size: 3.1em; line-height: 0.84; padding-right: 6px; padding-top: 2px; font-weight: bold; }` : ''}
-    .scene-break { text-align: center !important; text-indent: 0 !important; margin: 0.25in 0 !important; letter-spacing: 0.2em; }
   </style>
 </head>
 <body>
   <div class="banner">
-    <span><strong>AllTheWords Print-Ready Layout (${trim.label})</strong> — ${PRINT_HEADER_STYLES[pt.printHeaderStyle]?.name || 'Custom'} headings &amp; mirrored KDP gutters applied. Choose "Save as PDF".</span>
-    <button onclick="window.print()" style="background:${accent.primary};color:#0b0f14;border:none;padding:6px 14px;border-radius:6px;cursor:pointer;font-weight:bold;">Print / Save PDF</button>
+    <span id="print-status">Paginating <strong>${escapeXml(activeBook.metadata.title)}</strong> (${trim.label} · ${PRINT_HEADER_STYLES[pt.printHeaderStyle]?.name || 'Custom'})...</span>
+    <button id="print-btn" onclick="window.print()" disabled>Paginating...</button>
   </div>
-  ${pagesHtml}
-  ${openScriptTag}setTimeout(function(){ window.print(); }, 450);${closeScriptTag}
+  <div id="paged-root"></div>
+  <template id="book-source">${pagesHtml}</template>
+  ${openScriptTag}${popupScript}${closeScriptTag}
 </body>
 </html>`);
         printWin.document.close();
@@ -3025,6 +3172,18 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
 
                       <div className="space-y-1.5 pt-0.5">
                         <label className="flex items-center gap-2 text-xs cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={pt.printHideHeaderOnChapterStart}
+                            disabled={pt.printRunningHeaderStyle === 'none'}
+                            onChange={(e) => updatePrintTheme({ printHideHeaderOnChapterStart: e.target.checked })}
+                            style={{ accentColor: accent.primary }}
+                          />
+                          <span className={pt.printRunningHeaderStyle === 'none' ? 'opacity-50' : ''}>
+                            Hide Running Header on Chapter Start Pages
+                          </span>
+                        </label>
+                        <label className="flex items-center gap-2 text-xs cursor-pointer">
                           <input type="checkbox" checked={activeBook.theme.showGutterGuides} onChange={(e) => updatePrintTheme({ showGutterGuides: e.target.checked })} style={{ accentColor: accent.primary }} />
                           <span>Show Mirrored Inner Gutter Guides</span>
                         </label>
@@ -3183,12 +3342,16 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                     const rightPageNum = leftPageNum + 1;
                     const pageWidth = Math.round(350 * (trim.aspect / (5.5 / 8.5)));
                     const parsedChap = parseChapterTitle(currentPreviewDoc.title);
-                    const leftHeaderText = pt.printRunningHeaderStyle === 'none'
+                    const isFrontMatterDoc = currentPreviewDoc.section === 'front';
+                    const isChapterStartPage = currentPreviewDoc.section === 'manuscript';
+                    const showLeftHeader = !isFrontMatterDoc && pt.printRunningHeaderStyle !== 'none' && !(isChapterStartPage && pt.printHideHeaderOnChapterStart);
+                    const showRightHeader = !isFrontMatterDoc && pt.printRunningHeaderStyle !== 'none';
+                    const leftHeaderText = !showLeftHeader
                       ? ''
                       : pt.printRunningHeaderStyle === 'author-title'
                       ? activeBook.metadata.author
                       : activeBook.metadata.title;
-                    const rightHeaderText = pt.printRunningHeaderStyle === 'none'
+                    const rightHeaderText = !showRightHeader
                       ? ''
                       : pt.printRunningHeaderStyle === 'author-title'
                       ? activeBook.metadata.title
@@ -3198,17 +3361,29 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                       <div className="flex flex-col items-center gap-3 max-w-full overflow-x-auto py-2">
                         <div className={`text-xs font-medium text-center ${textMuted}`}>
                           KDP Paperback Trim: <strong className="text-current">{trim.label}</strong> · Heading: <strong className="text-current">{PRINT_HEADER_STYLES[pt.printHeaderStyle]?.name}</strong>
-                          <span className="ml-2 text-[11px] opacity-75">(Print-only styling · EPUB 3 stays clean)</span>
+                          {pt.printHideHeaderOnChapterStart && pt.printRunningHeaderStyle !== 'none' && (
+                            <span className="ml-2 text-[11px] opacity-80">· Clean chapter-start top</span>
+                          )}
                         </div>
                         <div className="flex shadow-2xl rounded-sm overflow-hidden border border-slate-700 bg-[#FBF9F4] text-stone-900">
-                          {/* VERSO (Left Page) */}
-                          <div style={{ width: `${pageWidth}px`, height: '520px', fontFamily: FONT_MAP[activeBook.theme.fontFamily] }} className="relative flex flex-col justify-between pl-8 pr-12 py-7 border-r border-stone-300 bg-gradient-to-r from-[#FBF9F4] via-[#FBF9F4] to-stone-200/60">
-                            {activeBook.theme.showGutterGuides && <div style={{ borderColor: accent.primary }} className="pointer-events-none absolute inset-y-6 left-6 right-10 border border-dashed opacity-45" />}
-                            <div className="relative flex items-center justify-center min-h-[14px]">
-                              {pt.printPageNumberPos === 'top-outer' && <span className="absolute left-0 text-[9.5px] text-stone-500">{leftPageNum}</span>}
-                              <span className="text-[8.5px] uppercase tracking-widest text-stone-400 truncate max-w-[82%]">{leftHeaderText}</span>
+                          {/* VERSO (LEFT PAGE — Chapter Opening / Wider Right Inner Gutter) */}
+                          <div
+                            style={{ width: `${pageWidth}px`, height: '520px', fontFamily: FONT_MAP[activeBook.theme.fontFamily] }}
+                            className="relative flex flex-col justify-between pl-8 pr-12 py-7 border-r border-stone-300 bg-gradient-to-r from-[#FBF9F4] via-[#FBF9F4] to-stone-200/60"
+                          >
+                            {activeBook.theme.showGutterGuides && (
+                              <div style={{ borderColor: accent.primary }} className="pointer-events-none absolute inset-y-6 left-6 right-10 border border-dashed opacity-45" />
+                            )}
+                            <div className="flex items-center justify-between text-[9px] uppercase tracking-widest text-stone-400 min-h-[14px]">
+                              <span className="w-6 text-left">{pt.printPageNumberPos === 'top-outer' ? leftPageNum : ''}</span>
+                              <span className="flex-1 text-center truncate">{leftHeaderText}</span>
+                              <span className="w-6" />
                             </div>
-                            <div className={`flex-1 overflow-hidden text-[11.5px] leading-[1.58] mt-2 preview-prose ${activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''} ${pt.printLeadIn === 'dropcap' && currentPreviewDoc.section === 'manuscript' ? 'preview-print-dropcap' : ''}`}>
+                            <div
+                              className={`flex-1 overflow-hidden text-[11.5px] leading-[1.58] mt-2 preview-prose ${
+                                activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''
+                              } ${pt.printLeadIn === 'dropcap' && currentPreviewDoc.section === 'manuscript' ? 'preview-print-dropcap' : ''}`}
+                            >
                               {currentPreviewDoc.section === 'manuscript' && (
                                 <div dangerouslySetInnerHTML={{ __html: renderPrintChapterHeaderHtml(currentPreviewDoc.title, activeBook.theme, false) }} />
                               )}
@@ -3218,14 +3393,26 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                               {pt.printPageNumberPos !== 'top-outer' ? leftPageNum : ''}
                             </div>
                           </div>
-                          {/* RECTO (Right Page) */}
-                          <div style={{ width: `${pageWidth}px`, height: '520px', fontFamily: FONT_MAP[activeBook.theme.fontFamily] }} className="relative flex flex-col justify-between pl-12 pr-8 py-7 bg-gradient-to-l from-[#FBF9F4] via-[#FBF9F4] to-stone-200/60">
-                            {activeBook.theme.showGutterGuides && <div style={{ borderColor: accent.primary }} className="pointer-events-none absolute inset-y-6 left-10 right-6 border border-dashed opacity-45" />}
-                            <div className="relative flex items-center justify-center min-h-[14px]">
-                              <span className="text-[8.5px] uppercase tracking-widest text-stone-400 truncate max-w-[82%]">{rightHeaderText}</span>
-                              {pt.printPageNumberPos === 'top-outer' && <span className="absolute right-0 text-[9.5px] text-stone-500">{rightPageNum}</span>}
+
+                          {/* RECTO (RIGHT PAGE — Continuation Page / Wider Left Inner Gutter) */}
+                          <div
+                            style={{ width: `${pageWidth}px`, height: '520px', fontFamily: FONT_MAP[activeBook.theme.fontFamily] }}
+                            className="relative flex flex-col justify-between pl-12 pr-8 py-7 bg-gradient-to-l from-[#FBF9F4] via-[#FBF9F4] to-stone-200/60"
+                          >
+                            {activeBook.theme.showGutterGuides && (
+                              <div style={{ borderColor: accent.primary }} className="pointer-events-none absolute inset-y-6 left-10 right-6 border border-dashed opacity-45" />
+                            )}
+                            <div className="flex items-center justify-between text-[9px] uppercase tracking-widest text-stone-400 min-h-[14px]">
+                              <span className="w-6" />
+                              <span className="flex-1 text-center truncate">{rightHeaderText}</span>
+                              <span className="w-6 text-right">{pt.printPageNumberPos === 'top-outer' ? rightPageNum : ''}</span>
                             </div>
-                            <div className={`flex-1 overflow-hidden text-[11.5px] leading-[1.58] mt-2 preview-prose ${activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''}`} dangerouslySetInnerHTML={{ __html: spread.right }} />
+                            <div
+                              className={`flex-1 overflow-hidden text-[11.5px] leading-[1.58] mt-2 preview-prose ${
+                                activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''
+                              }`}
+                              dangerouslySetInnerHTML={{ __html: spread.right }}
+                            />
                             <div className={`text-[10px] text-stone-500 mt-2 min-h-[14px] ${pt.printPageNumberPos === 'bottom-outer' ? 'text-right' : 'text-center'}`}>
                               {pt.printPageNumberPos !== 'top-outer' ? rightPageNum : ''}
                             </div>
@@ -3252,19 +3439,25 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                     </div>
                     <div>
                       <h1 className="font-serif text-xl font-bold">Amazon KDP &amp; Kindle Unlimited Preflight</h1>
-                      <p className={`text-xs mt-0.5 ${textMuted}`}>Live scan of <strong>{activeBook.metadata.title}</strong> ({totalManuscriptWords.toLocaleString()} manuscript words)</p>
+                      <p className={`text-xs mt-0.5 ${textMuted}`}>
+                        Live scan of <strong>{activeBook.metadata.title}</strong> ({totalManuscriptWords.toLocaleString()} manuscript words)
+                      </p>
                     </div>
                   </div>
-                  <button onClick={() => showToast('Preflight refreshed')} className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border ${surfaceCard}`}>
+                  <button onClick={() => showToast('Preflight scan refreshed')} className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border ${surfaceCard}`}>
                     <Icon name="refresh" className="w-3.5 h-3.5" /> Re-run Preflight
                   </button>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   <div className="lg:col-span-2 space-y-3">
+                    {/* Check 1: Kindle Unlimited Exclusivity */}
                     <div className={`rounded-xl border p-4 ${surfacePanel}`}>
                       <div className="flex items-start gap-3">
-                        <Icon name={preflightReport.kuViolations.length > 0 ? 'xCircle' : 'checkCircle'} className={`w-5 h-5 shrink-0 mt-0.5 ${preflightReport.kuViolations.length > 0 ? 'text-rose-500' : 'text-emerald-400'}`} />
+                        <Icon
+                          name={preflightReport.kuViolations.length > 0 ? 'xCircle' : 'checkCircle'}
+                          className={`w-5 h-5 shrink-0 mt-0.5 ${preflightReport.kuViolations.length > 0 ? 'text-rose-500' : 'text-emerald-400'}`}
+                        />
                         <div className="flex-1">
                           <div className="text-sm font-bold flex items-center gap-2">
                             Kindle Unlimited Exclusivity Check
@@ -3275,7 +3468,7 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                           <p className={`text-xs mt-1 ${textMuted}`}>
                             {preflightReport.kuViolations.length > 0
                               ? 'Non-Amazon retailer links detected! KDP Select / KU prohibits linking to competing ebook stores.'
-                              : 'Zero non-Amazon retailer links found across your compiled book.'}
+                              : 'Zero non-Amazon retailer links detected across Front Matter, Manuscript, and Back Matter.'}
                           </p>
                           {preflightReport.kuViolations.map((v, idx) => (
                             <div key={idx} className="mt-3 p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -3292,9 +3485,13 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                       </div>
                     </div>
 
+                    {/* Check 2: Placeholders & Broken Links */}
                     <div className={`rounded-xl border p-4 ${surfacePanel}`}>
                       <div className="flex items-start gap-3">
-                        <Icon name={preflightReport.placeholderWarnings.length > 0 ? 'alertTriangle' : 'checkCircle'} className={`w-5 h-5 shrink-0 mt-0.5 ${preflightReport.placeholderWarnings.length > 0 ? 'text-amber-400' : 'text-emerald-400'}`} />
+                        <Icon
+                          name={preflightReport.placeholderWarnings.length > 0 ? 'alertTriangle' : 'checkCircle'}
+                          className={`w-5 h-5 shrink-0 mt-0.5 ${preflightReport.placeholderWarnings.length > 0 ? 'text-amber-400' : 'text-emerald-400'}`}
+                        />
                         <div className="flex-1">
                           <div className="text-sm font-bold flex items-center gap-2">
                             Placeholders &amp; Broken Links
@@ -3302,16 +3499,13 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                               {preflightReport.placeholderWarnings.length > 0 ? 'WARNING' : 'PASS'}
                             </span>
                           </div>
-                          {preflightReport.placeholderWarnings.length === 0 ? (
-                            <p className={`text-xs mt-1 ${textMuted}`}>No [TODO], TK markers, or empty links detected.</p>
-                          ) : (
-                            preflightReport.placeholderWarnings.map((w, i) => (
-                              <div key={i} className="mt-2.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-xs">
-                                <span><strong>{w.docTitle}:</strong> {w.detail}</span>
-                                <button onClick={() => { setActiveDocId(w.docId); setMode('write'); }} style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="px-2.5 py-1 rounded-md font-bold shrink-0">Jump to Doc</button>
-                              </div>
-                            ))
-                          )}
+                          <p className={`text-xs mt-1 ${textMuted}`}>Scans for leftover [TODO] notes, TK markers, or empty links.</p>
+                          {preflightReport.placeholderWarnings.map((w, i) => (
+                            <div key={i} className="mt-2.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-xs">
+                              <span><strong>{w.docTitle}:</strong> {w.detail}</span>
+                              <button onClick={() => { setActiveDocId(w.docId); setMode('write'); }} style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="px-2.5 py-1 rounded-md font-bold shrink-0">Jump to Doc</button>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     </div>
@@ -3333,6 +3527,37 @@ blockquote { margin: 1.2em 1.5em; font-style: italic; border-left: 2px solid #94
                     <button onClick={handleExportEpub} style={{ backgroundColor: accent.primary, color: '#0b0f14' }} className="w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90">
                       <Icon name="download" /> Export KDP EPUB 3 (.epub)
                     </button>
+
+                    {(() => {
+                      const pt = getPrintTheme(activeBook.theme);
+                      return (
+                        <div className={`p-3 rounded-xl border space-y-2 ${surfaceCard}`}>
+                          <div className="text-[11px] font-bold uppercase tracking-wider opacity-75">Print Export Choices</div>
+                          <label className="flex items-center gap-2 text-xs cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={pt.printHideHeaderOnChapterStart}
+                              disabled={pt.printRunningHeaderStyle === 'none'}
+                              onChange={(e) => updateTheme({ printHideHeaderOnChapterStart: e.target.checked })}
+                              style={{ accentColor: accent.primary }}
+                            />
+                            <span className={pt.printRunningHeaderStyle === 'none' ? 'opacity-50' : ''}>
+                              Hide running header on chapter start pages
+                            </span>
+                          </label>
+                          <label className="flex items-center gap-2 text-xs cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={pt.printStartRecto}
+                              onChange={(e) => updateTheme({ printStartRecto: e.target.checked })}
+                              style={{ accentColor: accent.primary }}
+                            />
+                            <span>Start chapters on right-hand page (Recto)</span>
+                          </label>
+                        </div>
+                      );
+                    })()}
+
                     <button onClick={handleExportPrintPdf} style={{ backgroundColor: accent.tint, color: accent.bright, borderColor: accent.border }} className="w-full py-3 px-4 rounded-xl border font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90">
                       <Icon name="printer" /> Print-Ready PDF ({TRIM_SIZES[activeBook.theme.trimSize].label})
                     </button>
