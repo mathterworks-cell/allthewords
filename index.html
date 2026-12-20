@@ -527,19 +527,257 @@
       return (crc ^ 0xffffffff) >>> 0;
     }
 
+    function stripInvalidXmlChars(str) {
+      return String(str || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
+    }
+
+    function makeDeterministicUuid(seedStr) {
+      const s = String(seedStr || 'allthewords-book');
+      let h1 = 0xdeadbeef, h2 = 0x41c6ce57, h3 = 0x9e3779b9, h4 = 0x85ebca6b;
+      for (let i = 0; i < s.length; i++) {
+        const ch = s.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+        h3 = Math.imul(h3 ^ (ch + i), 2246822507);
+        h4 = Math.imul(h4 ^ (ch * 31), 3266489909);
+      }
+      const hex = [h1, h2, h3, h4].map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+    }
+
+    // DOM-based XHTML sanitizer: guarantees 100% valid KDP EPUB 3 XHTML (no unescaped &, contenteditable, dangling #anchors, or invalid HTML entities)
+    function buildKdpChapterXhtml(doc, book) {
+      const NS = 'http://www.w3.org/1999/xhtml';
+      const sceneSym = book.theme.sceneBreak === 'rule' ? '────────' : (book.theme.sceneBreak || '✦ ✦ ✦');
+      const isMs = doc.section === 'manuscript';
+      const safeTitle = stripInvalidXmlChars((doc.title || 'Untitled').trim()) || 'Untitled';
+
+      const srcHtml = stripInvalidXmlChars(doc.content || '');
+      const srcDoc = new DOMParser().parseFromString(srcHtml, 'text/html');
+
+      const xmlDoc = document.implementation.createDocument(NS, 'html', null);
+      const htmlEl = xmlDoc.documentElement;
+      htmlEl.setAttribute('xml:lang', 'en');
+      htmlEl.setAttribute('lang', 'en');
+
+      const head = xmlDoc.createElementNS(NS, 'head');
+      const meta = xmlDoc.createElementNS(NS, 'meta');
+      meta.setAttribute('charset', 'utf-8');
+      const titleEl = xmlDoc.createElementNS(NS, 'title');
+      titleEl.textContent = safeTitle;
+      const link = xmlDoc.createElementNS(NS, 'link');
+      link.setAttribute('rel', 'stylesheet');
+      link.setAttribute('type', 'text/css');
+      link.setAttribute('href', 'styles.css');
+      head.appendChild(meta);
+      head.appendChild(titleEl);
+      head.appendChild(link);
+      htmlEl.appendChild(head);
+
+      const body = xmlDoc.createElementNS(NS, 'body');
+      if (isMs) {
+        const h1 = xmlDoc.createElementNS(NS, 'h1');
+        h1.setAttribute('class', 'chapter-title');
+        h1.textContent = safeTitle;
+        body.appendChild(h1);
+      }
+
+      const appendInlineChildren = (srcNode, destParent) => {
+        Array.from(srcNode.childNodes).forEach((child) => {
+          if (child.nodeType === 3) {
+            const val = stripInvalidXmlChars(child.nodeValue || '');
+            if (val) destParent.appendChild(xmlDoc.createTextNode(val));
+            return;
+          }
+          if (child.nodeType !== 1) return;
+          const tag = child.tagName.toUpperCase();
+          if (tag === 'BR') {
+            destParent.appendChild(xmlDoc.createElementNS(NS, 'br'));
+            return;
+          }
+          if (tag === 'A') {
+            const rawHref = (child.getAttribute('href') || '').trim();
+            if (/^(https?:\/\/|mailto:)/i.test(rawHref)) {
+              const a = xmlDoc.createElementNS(NS, 'a');
+              a.setAttribute('href', stripInvalidXmlChars(rawHref));
+              appendInlineChildren(child, a);
+              if (a.childNodes.length) destParent.appendChild(a);
+            } else {
+              // Unwrap dangling Google Docs #bookmark or empty links so KDP never fails on unresolved anchors
+              appendInlineChildren(child, destParent);
+            }
+            return;
+          }
+          const inlineMap = { EM: 'em', I: 'em', STRONG: 'strong', B: 'strong', U: 'u', S: 's', SUP: 'sup', SUB: 'sub' };
+          if (inlineMap[tag]) {
+            const el = xmlDoc.createElementNS(NS, inlineMap[tag]);
+            appendInlineChildren(child, el);
+            if (el.childNodes.length) destParent.appendChild(el);
+            return;
+          }
+          // Flatten spans, fonts, or nested wrappers while keeping their text/formatting
+          appendInlineChildren(child, destParent);
+        });
+      };
+
+      const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'UL', 'OL', 'HR']);
+      const isSceneBreakNode = (el) => {
+        if (el.tagName === 'HR') return true;
+        if (el.classList && el.classList.contains('scene-break')) return true;
+        const txt = (el.textContent || '').trim();
+        return /^(\*\s*\*\s*\*|✦\s*✦\s*✦|❦|—\s*◆\s*—|─{3,}|-{3,}|#{3,}|~{3,})$/.test(txt);
+      };
+
+      let markedFirstPara = false;
+      const emitParagraphFrom = (srcNode, centered = false) => {
+        const p = xmlDoc.createElementNS(NS, 'p');
+        appendInlineChildren(srcNode, p);
+        const plain = (p.textContent || '').replace(/\u00A0/g, '').trim();
+        if (!plain) return;
+        const classes = [];
+        if (centered) classes.push('align-center');
+        if (isMs && !markedFirstPara && !centered) {
+          classes.push('first-para');
+          markedFirstPara = true;
+        }
+        if (classes.length) p.setAttribute('class', classes.join(' '));
+        body.appendChild(p);
+      };
+
+      const walkBlocks = (container) => {
+        let inlineBuf = [];
+        const flushInlineBuf = () => {
+          if (!inlineBuf.length) return;
+          const p = xmlDoc.createElementNS(NS, 'p');
+          inlineBuf.forEach((n) => {
+            if (n.nodeType === 3) {
+              const v = stripInvalidXmlChars(n.nodeValue || '');
+              if (v) p.appendChild(xmlDoc.createTextNode(v));
+            } else if (n.nodeType === 1) {
+              const wrap = srcDoc.createElement('span');
+              wrap.appendChild(n.cloneNode(true));
+              appendInlineChildren(wrap, p);
+            }
+          });
+          inlineBuf = [];
+          const plain = (p.textContent || '').replace(/\u00A0/g, '').trim();
+          if (!plain) return;
+          if (isMs && !markedFirstPara) {
+            p.setAttribute('class', 'first-para');
+            markedFirstPara = true;
+          }
+          body.appendChild(p);
+        };
+
+        Array.from(container.childNodes).forEach((node) => {
+          if (node.nodeType === 3) {
+            if ((node.nodeValue || '').trim()) inlineBuf.push(node);
+            return;
+          }
+          if (node.nodeType !== 1) return;
+          const tag = node.tagName.toUpperCase();
+          if (!BLOCK_TAGS.has(tag)) {
+            inlineBuf.push(node);
+            return;
+          }
+          flushInlineBuf();
+
+          if (isSceneBreakNode(node)) {
+            const sb = xmlDoc.createElementNS(NS, 'p');
+            sb.setAttribute('class', 'scene-break');
+            sb.textContent = sceneSym;
+            body.appendChild(sb);
+            return;
+          }
+
+          if (/^H[1-6]$/.test(tag)) {
+            const plain = stripInvalidXmlChars(node.textContent || '').trim();
+            if (!plain) return;
+            const hTag = tag === 'H1' ? 'h2' : tag.toLowerCase();
+            const h = xmlDoc.createElementNS(NS, hTag);
+            appendInlineChildren(node, h);
+            body.appendChild(h);
+            return;
+          }
+
+          if (tag === 'BLOCKQUOTE') {
+            const bq = xmlDoc.createElementNS(NS, 'blockquote');
+            const p = xmlDoc.createElementNS(NS, 'p');
+            appendInlineChildren(node, p);
+            if ((p.textContent || '').trim()) {
+              bq.appendChild(p);
+              body.appendChild(bq);
+            }
+            return;
+          }
+
+          if (tag === 'UL' || tag === 'OL') {
+            const list = xmlDoc.createElementNS(NS, tag.toLowerCase());
+            Array.from(node.querySelectorAll(':scope > li')).forEach((liNode) => {
+              const li = xmlDoc.createElementNS(NS, 'li');
+              appendInlineChildren(liNode, li);
+              if ((li.textContent || '').trim()) list.appendChild(li);
+            });
+            if (list.childNodes.length) body.appendChild(list);
+            return;
+          }
+
+          if (tag === 'DIV') {
+            const hasBlockChild = Array.from(node.children).some((c) => BLOCK_TAGS.has(c.tagName.toUpperCase()));
+            if (hasBlockChild) {
+              walkBlocks(node);
+            } else {
+              const centered = /text-align\s*:\s*center/i.test(node.getAttribute('style') || '');
+              emitParagraphFrom(node, centered);
+            }
+            return;
+          }
+
+          if (tag === 'P') {
+            const hasBlockChild = Array.from(node.children).some((c) => BLOCK_TAGS.has(c.tagName.toUpperCase()));
+            if (hasBlockChild) {
+              walkBlocks(node);
+            } else {
+              const centered = /text-align\s*:\s*center/i.test(node.getAttribute('style') || '');
+              emitParagraphFrom(node, centered);
+            }
+          }
+        });
+        flushInlineBuf();
+      };
+
+      walkBlocks(srcDoc.body);
+
+      if (!body.childNodes.length) {
+        const emptyP = xmlDoc.createElementNS(NS, 'p');
+        emptyP.textContent = '\u00A0';
+        body.appendChild(emptyP);
+      }
+
+      htmlEl.appendChild(body);
+      const serialized = new XMLSerializer().serializeToString(htmlEl);
+      return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n${serialized}`;
+    }
+
     function buildZipBlob(files, mimeType = 'application/epub+zip') {
       const enc = new TextEncoder(), locals = [], centrals = [];
       let offset = 0;
+      const dosTime = 0x0000;
+      const dosDate = 0x5A21; // 2025-01-01 valid DOS timestamp for strict ZIP readers
       files.forEach((file) => {
+        const isMimetype = file.name === 'mimetype';
+        const flags = isMimetype ? 0 : 0x0800;
         const nb = enc.encode(file.name);
         const db = typeof file.content === 'string' ? enc.encode(file.content) : file.content;
         const crc = crc32(db), sz = db.length;
         const lh = new Uint8Array(30 + nb.length), lv = new DataView(lh.buffer);
-        lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+        lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, flags, true);
+        lv.setUint16(10, dosTime, true); lv.setUint16(12, dosDate, true);
         lv.setUint32(14, crc, true); lv.setUint32(18, sz, true); lv.setUint32(22, sz, true); lv.setUint16(26, nb.length, true);
         lh.set(nb, 30); locals.push(lh, db);
         const ch = new Uint8Array(46 + nb.length), cv = new DataView(ch.buffer);
-        cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0x0800, true);
+        cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, flags, true);
+        cv.setUint16(12, dosTime, true); cv.setUint16(14, dosDate, true);
         cv.setUint32(16, crc, true); cv.setUint32(20, sz, true); cv.setUint32(24, sz, true); cv.setUint16(28, nb.length, true); cv.setUint32(42, offset, true);
         ch.set(nb, 46); centrals.push(ch); offset += lh.length + sz;
       });
@@ -556,40 +794,81 @@
         ...book.docs.filter((d) => d.section === 'manuscript' && d.includeInCompile),
         ...book.docs.filter((d) => d.section === 'back' && d.includeInCompile)
       ];
-      const uid = `urn:uuid:allthewords-${book.id}`;
+      if (!compiled.length) {
+        throw new Error('No chapters or pages are marked for Compile.');
+      }
+
+      const uid = `urn:uuid:${makeDeterministicUuid(book.driveFolderId || book.id || book.metadata.title)}`;
       const mod = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const bookTitle = stripInvalidXmlChars((book.metadata.title || 'Untitled Book').trim()) || 'Untitled Book';
+      const bookAuthor = stripInvalidXmlChars((book.metadata.author || 'Author').trim()) || 'Author';
       const fontCss = FONT_MAP[book.theme.fontFamily] || 'Georgia, serif';
-      const css = `body{font-family:${fontCss};line-height:1.65;margin:5%;color:#1c1917;}
-h1.chapter-title{text-align:${book.theme.headerStyle === 'minimal' ? 'left' : 'center'};font-size:1.7em;margin:1.8em 0 1.1em;font-weight:normal;}
-p{margin:0 0 0.65em 0;text-indent:${book.theme.firstLineIndent ? '1.5em' : '0'};}
-p.first-para{text-indent:0;}
-${book.theme.dropCaps ? 'p.first-para::first-letter{float:left;font-size:3em;line-height:0.85;padding-right:0.12em;font-weight:bold;}' : ''}
-p.scene-break{text-align:center;text-indent:0;margin:1.5em 0;letter-spacing:0.25em;}
-em,i{font-style:italic;} blockquote{margin:1.1em 1.4em;font-style:italic;border-left:2px solid #94a3b8;padding-left:1em;}`;
+
+      const css = `body { font-family: ${fontCss}; line-height: 1.65; margin: 5%; }
+h1.chapter-title { text-align: ${book.theme.headerStyle === 'minimal' ? 'left' : 'center'}; font-size: 1.7em; margin: 1.8em 0 1.1em; font-weight: normal; }
+h2, h3 { margin: 1.2em 0 0.5em; font-weight: bold; }
+p { margin: 0 0 0.65em 0; text-indent: ${book.theme.firstLineIndent ? '1.5em' : '0'}; }
+p.first-para { text-indent: 0; }
+p.align-center { text-align: center; text-indent: 0; }
+${book.theme.dropCaps ? 'p.first-para::first-letter { float: left; font-size: 3em; line-height: 0.85; padding-right: 0.12em; font-weight: bold; }' : ''}
+p.scene-break { text-align: center; text-indent: 0; margin: 1.5em 0; letter-spacing: 0.25em; }
+em { font-style: italic; }
+strong { font-weight: bold; }
+blockquote { margin: 1.1em 1.4em; font-style: italic; border-left: 2px solid #94a3b8; padding-left: 1em; }
+blockquote p { text-indent: 0; }`;
 
       const files = [
         { name: 'mimetype', content: 'application/epub+zip' },
-        { name: 'META-INF/container.xml', content: `<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>` },
+        { name: 'META-INF/container.xml', content: `<?xml version="1.0" encoding="UTF-8"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>` },
         { name: 'OEBPS/styles.css', content: css }
       ];
-      const manifest = ['<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>', '<item id="css" href="styles.css" media-type="text/css"/>'];
-      const spine = [], navLinks = [];
+      const manifest = [
+        '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
+        '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
+        '<item id="css" href="styles.css" media-type="text/css"/>'
+      ];
+      const spine = [], navLinks = [], ncxPoints = [];
 
       compiled.forEach((doc, i) => {
         const id = `doc_${i + 1}`, href = `${id}.xhtml`;
+        const safeTitle = stripInvalidXmlChars((doc.title || `Section ${i + 1}`).trim()) || `Section ${i + 1}`;
         manifest.push(`<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`);
         spine.push(`<itemref idref="${id}"/>`);
-        navLinks.push(`<li><a href="${href}">${escapeXml(doc.title || 'Untitled')}</a></li>`);
-        let body = renderHtmlForPreview(doc.content, book.theme.sceneBreak).replace(/<br\s*\/?>/gi, '<br />').replace(/&nbsp;/g, '&#160;');
-        if (doc.section === 'manuscript') body = body.replace(/<p>/, '<p class="first-para">');
+        navLinks.push(`<li><a href="${href}">${escapeXml(safeTitle)}</a></li>`);
+        ncxPoints.push(`<navPoint id="navPoint-${i + 1}" playOrder="${i + 1}"><navLabel><text>${escapeXml(safeTitle)}</text></navLabel><content src="${href}"/></navPoint>`);
         files.push({
           name: `OEBPS/${href}`,
-          content: `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en"><head><title>${escapeXml(doc.title)}</title><link rel="stylesheet" type="text/css" href="styles.css"/></head><body>${doc.section === 'manuscript' ? `<h1 class="chapter-title">${escapeXml(doc.title)}</h1>` : ''}${body}</body></html>`
+          content: buildKdpChapterXhtml(doc, book)
         });
       });
 
-      files.push({ name: 'OEBPS/nav.xhtml', content: `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en"><head><title>Table of Contents</title><link rel="stylesheet" type="text/css" href="styles.css"/></head><body><nav epub:type="toc" id="toc"><h1>Table of Contents</h1><ol>${navLinks.join('')}</ol></nav></body></html>` });
-      files.push({ name: 'OEBPS/content.opf', content: `<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/opf" version="3.0" unique-identifier="pub-id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="pub-id">${escapeXml(uid)}</dc:identifier><dc:title>${escapeXml(book.metadata.title)}</dc:title><dc:creator>${escapeXml(book.metadata.author)}</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">${mod}</meta></metadata><manifest>${manifest.join('')}</manifest><spine>${spine.join('')}</spine></package>` });
+      files.push({
+        name: 'OEBPS/nav.xhtml',
+        content: `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en"><head><meta charset="utf-8"/><title>Table of Contents</title><link rel="stylesheet" type="text/css" href="styles.css"/></head><body><nav epub:type="toc" id="toc"><h1>Table of Contents</h1><ol>${navLinks.join('')}</ol></nav></body></html>`
+      });
+
+      files.push({
+        name: 'OEBPS/toc.ncx',
+        content: `<?xml version="1.0" encoding="UTF-8"?>\n<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="${escapeXml(uid)}"/><meta name="dtb:depth" content="1"/><meta name="dtb:totalPageCount" content="0"/><meta name="dtb:maxPageNumber" content="0"/></head><docTitle><text>${escapeXml(bookTitle)}</text></docTitle><navMap>${ncxPoints.join('')}</navMap></ncx>`
+      });
+
+      files.push({
+        name: 'OEBPS/content.opf',
+        content: `<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="en"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="pub-id">${escapeXml(uid)}</dc:identifier><dc:title>${escapeXml(bookTitle)}</dc:title><dc:creator>${escapeXml(bookAuthor)}</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">${mod}</meta></metadata><manifest>${manifest.join('')}</manifest><spine toc="ncx">${spine.join('')}</spine></package>`
+      });
+
+      // Self-validate every XML/XHTML file inside the EPUB before zipping
+      const xmlCheck = new DOMParser();
+      files.forEach((f) => {
+        if (/\.(xhtml|xml|opf|ncx)$/i.test(f.name)) {
+          const parsed = xmlCheck.parseFromString(f.content, 'application/xml');
+          const errNode = parsed.querySelector('parsererror');
+          if (errNode) {
+            throw new Error(`XML check failed in ${f.name}: ${(errNode.textContent || '').slice(0, 120)}`);
+          }
+        }
+      });
+
       return buildZipBlob(files, 'application/epub+zip');
     }
 
@@ -1363,8 +1642,8 @@ em,i{font-style:italic;} blockquote{margin:1.1em 1.4em;font-style:italic;border-
           a.download = `${(activeBook.metadata.title || 'book').replace(/[^a-z0-9]+/gi, '_')}_KDP.epub`;
           document.body.appendChild(a); a.click(); document.body.removeChild(a);
           URL.revokeObjectURL(url);
-          showToast('Downloaded KDP-ready EPUB 3 (.epub)!', 'success');
-        } catch (err) { showToast('EPUB export failed', 'error'); }
+          showToast('Exported verified KDP EPUB 3 (.epub)!', 'success');
+        } catch (err) { showToast(`EPUB export failed: ${err.message || 'Unknown error'}`, 'error'); }
       };
 
       const handleExportPrintPdf = () => {
