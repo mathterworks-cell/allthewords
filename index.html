@@ -21,13 +21,13 @@
     .atw-editor blockquote { border-left: 3px solid var(--accent-primary); padding-left: 1rem; margin: 1.1rem 0; font-style: italic; opacity: 0.9; }
     .atw-editor a { color: var(--accent-bright); text-decoration: underline; }
     .atw-editor .scene-break { text-align: center; margin: 1.75rem 0; letter-spacing: 0.32em; color: var(--accent-bright); font-size: 1rem; user-select: none; opacity: 0.9; }
-    .preview-prose p { margin-bottom: 0.65em; }
+    .preview-prose p { margin-bottom: 0.75em; }
     .preview-prose em, .preview-prose i { font-style: italic; }
-    .preview-indent p { text-indent: 1.4em; margin-bottom: 0.35em; }
-    .preview-indent p:first-of-type { text-indent: 0; }
+    .preview-indent p { text-indent: 1.4em; margin-top: 0; margin-bottom: 0; }
+    .preview-indent p:first-of-type, .preview-indent p.scene-break + p { text-indent: 0; }
     .preview-dropcap p:first-of-type::first-letter { float: left; font-size: 3em; line-height: 0.84; padding-right: 0.12em; padding-top: 0.04em; font-weight: 700; color: var(--accent-primary); }
     .preview-smallcaps p:first-of-type::first-line { font-variant: small-caps; letter-spacing: 0.06em; font-weight: 600; }
-    .preview-prose .scene-break { text-align: center; text-indent: 0 !important; margin: 1.15em 0; letter-spacing: 0.25em; opacity: 0.78; }
+    .preview-prose .scene-break { text-align: center; text-indent: 0 !important; margin: 1.15em 0 !important; letter-spacing: 0.25em; opacity: 0.78; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-thumb { background: rgba(139, 155, 180, 0.26); border-radius: 999px; }
   </style>
@@ -386,7 +386,9 @@
       if (!out.startsWith('<')) {
         out = out.split(/\n\s*\n/).map((b) => `<p>${escapeXml(b.trim())}</p>`).join('');
       }
-      return out.replace(/<div[^>]*class="scene-break"[^>]*>.*?<\/div>/gi, `<p class="scene-break">${escapeXml(sym)}</p>`);
+      return out
+        .replace(/<div[^>]*class="scene-break"[^>]*>.*?<\/div>/gi, `<p class="scene-break">${escapeXml(sym)}</p>`)
+        .replace(/<p(?:\s[^>]*)?>\s*(?:<br\s*\/?>|&nbsp;|\u00A0)*\s*<\/p>/gi, '');
     }
 
     // CSS-aware Google Docs HTML cleaner preserving native italics, bold, underline & scene breaks
@@ -575,12 +577,22 @@
       htmlEl.appendChild(head);
 
       const body = xmlDoc.createElementNS(NS, 'body');
+      body.setAttribute('class', isMs ? 'manuscript' : 'matter');
       if (isMs) {
         const h1 = xmlDoc.createElementNS(NS, 'h1');
         h1.setAttribute('class', 'chapter-title');
         h1.textContent = safeTitle;
         body.appendChild(h1);
       }
+
+      const trimEdgeBreaks = (pEl) => {
+        while (pEl.firstChild && pEl.firstChild.nodeType === 1 && pEl.firstChild.localName === 'br') {
+          pEl.removeChild(pEl.firstChild);
+        }
+        while (pEl.lastChild && pEl.lastChild.nodeType === 1 && pEl.lastChild.localName === 'br') {
+          pEl.removeChild(pEl.lastChild);
+        }
+      };
 
       const appendInlineChildren = (srcNode, destParent) => {
         Array.from(srcNode.childNodes).forEach((child) => {
@@ -629,16 +641,23 @@
       };
 
       let markedFirstPara = false;
+      let nextNoIndent = false;
       const emitParagraphFrom = (srcNode, centered = false) => {
         const p = xmlDoc.createElementNS(NS, 'p');
         appendInlineChildren(srcNode, p);
+        trimEdgeBreaks(p);
         const plain = (p.textContent || '').replace(/\u00A0/g, '').trim();
         if (!plain) return;
         const classes = [];
-        if (centered) classes.push('align-center');
-        if (isMs && !markedFirstPara && !centered) {
+        if (centered) {
+          classes.push('align-center');
+        } else if (isMs && !markedFirstPara) {
           classes.push('first-para');
           markedFirstPara = true;
+          nextNoIndent = false;
+        } else if (isMs && nextNoIndent) {
+          classes.push('no-indent');
+          nextNoIndent = false;
         }
         if (classes.length) p.setAttribute('class', classes.join(' '));
         body.appendChild(p);
@@ -660,11 +679,16 @@
             }
           });
           inlineBuf = [];
+          trimEdgeBreaks(p);
           const plain = (p.textContent || '').replace(/\u00A0/g, '').trim();
           if (!plain) return;
           if (isMs && !markedFirstPara) {
             p.setAttribute('class', 'first-para');
             markedFirstPara = true;
+            nextNoIndent = false;
+          } else if (isMs && nextNoIndent) {
+            p.setAttribute('class', 'no-indent');
+            nextNoIndent = false;
           }
           body.appendChild(p);
         };
@@ -687,6 +711,7 @@
             sb.setAttribute('class', 'scene-break');
             sb.textContent = sceneSym;
             body.appendChild(sb);
+            if (isMs) nextNoIndent = true;
             return;
           }
 
@@ -803,19 +828,21 @@
       const bookTitle = stripInvalidXmlChars((book.metadata.title || 'Untitled Book').trim()) || 'Untitled Book';
       const bookAuthor = stripInvalidXmlChars((book.metadata.author || 'Author').trim()) || 'Author';
       const fontCss = FONT_MAP[book.theme.fontFamily] || 'Georgia, serif';
+      const indentOn = Boolean(book.theme.firstLineIndent);
 
       const css = `body { font-family: ${fontCss}; line-height: 1.65; margin: 5%; }
 h1.chapter-title { text-align: ${book.theme.headerStyle === 'minimal' ? 'left' : 'center'}; font-size: 1.7em; margin: 1.8em 0 1.1em; font-weight: normal; }
 h2, h3 { margin: 1.2em 0 0.5em; font-weight: bold; }
-p { margin: 0 0 0.65em 0; text-indent: ${book.theme.firstLineIndent ? '1.5em' : '0'}; }
-p.first-para { text-indent: 0; }
-p.align-center { text-align: center; text-indent: 0; }
-${book.theme.dropCaps ? 'p.first-para::first-letter { float: left; font-size: 3em; line-height: 0.85; padding-right: 0.12em; font-weight: bold; }' : ''}
-p.scene-break { text-align: center; text-indent: 0; margin: 1.5em 0; letter-spacing: 0.25em; }
+p { margin: 0 0 0.75em 0; text-indent: 0; }
+body.manuscript p { margin: ${indentOn ? '0' : '0 0 0.8em 0'}; text-indent: ${indentOn ? '1.5em' : '0'}; }
+body.manuscript p.first-para, body.manuscript p.no-indent, body.manuscript p.scene-break + p { text-indent: 0; }
+p.align-center { text-align: center; text-indent: 0; margin: 0 0 0.75em 0; }
+${book.theme.dropCaps ? 'body.manuscript p.first-para::first-letter { float: left; font-size: 3em; line-height: 0.85; padding-right: 0.12em; font-weight: bold; }' : ''}
+p.scene-break, body.manuscript p.scene-break { text-align: center; text-indent: 0; margin: 1.5em 0; letter-spacing: 0.25em; }
 em { font-style: italic; }
 strong { font-weight: bold; }
 blockquote { margin: 1.1em 1.4em; font-style: italic; border-left: 2px solid #94a3b8; padding-left: 1em; }
-blockquote p { text-indent: 0; }`;
+blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0; }`;
 
       const files = [
         { name: 'mimetype', content: 'application/epub+zip' },
@@ -1710,8 +1737,9 @@ blockquote p { text-indent: 0; }`;
     .manuscript-ch { page: auto; }
     ${pt.printHideHeaderOnChapterStart ? '.manuscript-ch { page: chapter-start; } @page chapter-start:first { @top-center { content: none; } }' : ''}
     .ch-string-setter { string-set: chapter-title content(); display: none; }
-    .ch-body p { margin: 0 0 0.11in; text-indent: ${activeBook.theme.firstLineIndent ? '0.25in' : '0'}; text-align: justify; orphans: 2; widows: 2; }
-    .manuscript-ch .ch-body p:first-of-type { text-indent: 0; }
+    .ch-body p { margin: 0 0 0.12in; text-indent: 0; text-align: left; orphans: 2; widows: 2; }
+    .manuscript-ch .ch-body p { margin: ${activeBook.theme.firstLineIndent ? '0' : '0 0 0.12in'}; text-indent: ${activeBook.theme.firstLineIndent ? '0.25in' : '0'}; text-align: justify; }
+    .manuscript-ch .ch-body p:first-of-type, .manuscript-ch .ch-body .scene-break + p { text-indent: 0; }
     ${firstParaCss}
     .scene-break { text-align: center !important; text-indent: 0 !important; margin: 0.25in 0 !important; letter-spacing: 0.22em; }
   </style>
@@ -2277,9 +2305,9 @@ blockquote p { text-indent: 0; }`;
                   </div>
 
                   <div className="flex items-center justify-between pt-1">
-                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs cursor-pointer" title="Checked: classic first-line indents with no blank lines between paragraphs. Unchecked: block paragraphs with blank-line spacing.">
                       <input type="checkbox" checked={activeBook.theme.firstLineIndent} onChange={(e) => updateTheme({ firstLineIndent: e.target.checked })} style={{ accentColor: accent.primary }} />
-                      <span>First-Line Indent</span>
+                      <span>First-Line Indent (No Gaps)</span>
                     </label>
                     <label className="flex items-center gap-2 text-xs cursor-pointer">
                       <input type="checkbox" checked={Boolean(activeBook.theme.dropCaps)} onChange={(e) => updateTheme({ dropCaps: e.target.checked, firstParaOptIn: true })} style={{ accentColor: accent.primary }} />
