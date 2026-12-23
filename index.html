@@ -11,7 +11,7 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,400;1,600&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet" />
   <style>
     html, body, #root { height: 100%; margin: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
     .atw-editor { outline: none; min-height: 56vh; font-size: 1.06rem; line-height: 1.85; }
@@ -69,34 +69,145 @@
       Garamond: "'EB Garamond', Garamond, 'Times New Roman', serif",
       'Cormorant Garamond': "'Cormorant Garamond', Georgia, serif",
       Palatino: "'Palatino Linotype', 'Book Antiqua', Palatino, serif",
-      Baskerville: "Baskerville, 'Baskerville Old Face', Georgia, serif"
+      Baskerville: "'Libre Baskerville', Baskerville, 'Baskerville Old Face', Georgia, serif",
+      'Playfair Display': "'Playfair Display', Georgia, serif"
     };
 
-    // All presets default to uniform chapter text (no forced drop cap or small caps)
+    // Intentional, non-literal vector flourishes (100% currentColor so Kindle Dark Mode & Print stay crisp)
+    const PRINT_FLOURISHES = {
+      none: { label: 'None', svg: '' },
+      heirloomFiligree: { label: 'Heirloom Filigree (Romance)', svg: '<svg viewBox="0 0 210 20" width="166" height="16" style="display:block;" xmlns="http://www.w3.org/2000/svg"><path d="M10 10 C32 10, 42 3, 60 10 C72 15, 84 15, 96 10 C100 8, 102 8, 105 10 C108 8, 110 8, 114 10 C126 15, 138 15, 150 10 C168 3, 178 10, 200 10" fill="none" stroke="currentColor" stroke-width="1" opacity="0.72"/><polygon points="105,3 109.5,10 105,17 100.5,10" fill="none" stroke="currentColor" stroke-width="1.05" opacity="0.88"/><circle cx="105" cy="10" r="1.7" fill="currentColor"/></svg>' },
+      botanicalBlossom: { label: 'Botanical Blossom (Romance)', svg: '<svg viewBox="0 0 200 18" width="160" height="14" style="display:block;" xmlns="http://www.w3.org/2000/svg"><path d="M14 9 C42 9, 54 3, 74 9 C83 12, 90 11, 94 9 M186 9 C158 9, 146 3, 126 9 C117 12, 110 11, 106 9" fill="none" stroke="currentColor" stroke-width="0.95" opacity="0.65"/><circle cx="100" cy="9" r="1.9" fill="currentColor"/><path d="M100 3 C97 6.5, 97 8.5, 100 9 C103 8.5, 103 6.5, 100 3 Z M100 15 C97 11.5, 97 9.5, 100 9 C103 9.5, 103 11.5, 100 15 Z M93 9 C96.5 6.5, 98.5 6.5, 100 9 C98.5 11.5, 96.5 11.5, 93 9 Z M107 9 C103.5 6.5, 101.5 6.5, 100 9 C101.5 11.5, 103.5 11.5, 107 9 Z" fill="none" stroke="currentColor" stroke-width="0.9" opacity="0.86"/></svg>' },
+      noirBevel: { label: 'Noir Cartouche Bevel (Mystery)', svg: '<svg viewBox="0 0 210 16" width="166" height="13" style="display:block;" xmlns="http://www.w3.org/2000/svg"><line x1="12" y1="8" x2="82" y2="8" stroke="currentColor" stroke-width="1.1" opacity="0.72"/><line x1="128" y1="8" x2="198" y2="8" stroke="currentColor" stroke-width="1.1" opacity="0.72"/><polygon points="105,2 117,8 105,14 93,8" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.88"/><polygon points="105,5 110,8 105,11 100,8" fill="currentColor" opacity="0.88"/><rect x="10" y="5.5" width="3" height="5" fill="currentColor" opacity="0.7"/><rect x="197" y="5.5" width="3" height="5" fill="currentColor" opacity="0.7"/></svg>' },
+      taperedLozenge: { label: 'Tapered Lozenge (Mystery)', svg: '<svg viewBox="0 0 200 14" width="160" height="11" style="display:block;" xmlns="http://www.w3.org/2000/svg"><path d="M10 7 L86 5.7 L86 8.3 Z M190 7 L114 5.7 L114 8.3 Z" fill="currentColor" opacity="0.58"/><polygon points="100,1.5 109,7 100,12.5 91,7" fill="none" stroke="currentColor" stroke-width="1.15" opacity="0.88"/><circle cx="100" cy="7" r="1.8" fill="currentColor"/></svg>' },
+      steppedBridge: { label: 'Stepped Horizon (Sci-Fi)', svg: '<svg viewBox="0 0 210 16" width="168" height="13" style="display:block;" xmlns="http://www.w3.org/2000/svg"><path d="M10 11 H68 L77 3.5 H133 L142 11 H200" fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.78"/><line x1="84" y1="11" x2="126" y2="11" stroke="currentColor" stroke-width="0.8" opacity="0.45"/><rect x="101" y="9" width="8" height="3.8" fill="currentColor" opacity="0.86"/></svg>' },
+      prismCrest: { label: 'Prism Crest (Sci-Fi)', svg: '<svg viewBox="0 0 200 16" width="160" height="13" style="display:block;" xmlns="http://www.w3.org/2000/svg"><path d="M12 8 L76 7.4 L76 8.6 Z M188 8 L124 7.4 L124 8.6 Z" fill="currentColor" opacity="0.45"/><polygon points="94,2 105,8 94,14 83,8" fill="none" stroke="currentColor" stroke-width="1.05" opacity="0.84"/><polygon points="106,2 117,8 106,14 95,8" fill="none" stroke="currentColor" stroke-width="1.05" opacity="0.84"/><circle cx="100" cy="8" r="1.5" fill="currentColor"/></svg>' },
+      starlightGarland: { label: 'Starlight Garland (Fantasy)', svg: '<svg viewBox="0 0 210 18" width="166" height="15" style="display:block;" xmlns="http://www.w3.org/2000/svg"><path d="M14 10 Q56 4 88 10 M196 10 Q154 4 122 10" fill="none" stroke="currentColor" stroke-width="0.85" opacity="0.52"/><path d="M107 2 A7 7 0 1 0 107 16 A5.2 5.2 0 1 1 107 2 Z" fill="currentColor" opacity="0.88"/><path d="M82 9.5 L84.2 7.3 L86.4 9.5 L84.2 11.7 Z M124 9.5 L126.2 7.3 L128.4 9.5 L126.2 11.7 Z" fill="currentColor" opacity="0.78"/><circle cx="68" cy="8.2" r="1.1" fill="currentColor" opacity="0.55"/><circle cx="142" cy="8.2" r="1.1" fill="currentColor" opacity="0.55"/></svg>' },
+      sovereignStar: { label: 'Sovereign Star (Fantasy)', svg: '<svg viewBox="0 0 200 20" width="160" height="16" style="display:block;" xmlns="http://www.w3.org/2000/svg"><line x1="12" y1="10" x2="72" y2="10" stroke="currentColor" stroke-width="0.9" opacity="0.55"/><line x1="128" y1="10" x2="188" y2="10" stroke="currentColor" stroke-width="0.9" opacity="0.55"/><path d="M100 1.5 L103.8 7.2 L110.5 10 L103.8 12.8 L100 18.5 L96.2 12.8 L89.5 10 L96.2 7.2 Z" fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.9"/><circle cx="100" cy="10" r="1.8" fill="currentColor"/></svg>' },
+      doubleRuleDiamond: { label: 'Double-Rule Diamond (Literary)', svg: '<svg viewBox="0 0 200 12" width="160" height="10" style="display:block;" xmlns="http://www.w3.org/2000/svg"><line x1="14" y1="4.4" x2="88" y2="4.4" stroke="currentColor" stroke-width="1.15" opacity="0.72"/><line x1="14" y1="7.8" x2="88" y2="7.8" stroke="currentColor" stroke-width="0.55" opacity="0.42"/><line x1="112" y1="4.4" x2="186" y2="4.4" stroke="currentColor" stroke-width="1.15" opacity="0.72"/><line x1="112" y1="7.8" x2="186" y2="7.8" stroke="currentColor" stroke-width="0.55" opacity="0.42"/><polygon points="100,2 104.5,6 100,10 95.5,6" fill="currentColor" opacity="0.86"/></svg>' },
+      sonomaSprig: { label: 'Fine Press Sprig (Literary)', svg: '<svg viewBox="0 0 180 14" width="144" height="11" style="display:block;" xmlns="http://www.w3.org/2000/svg"><path d="M12 7 L74 6.5 L74 7.5 Z M168 7 L106 6.5 L106 7.5 Z" fill="currentColor" opacity="0.48"/><circle cx="82" cy="7" r="1.2" fill="currentColor" opacity="0.65"/><circle cx="90" cy="7" r="2" fill="currentColor" opacity="0.85"/><circle cx="98" cy="7" r="1.2" fill="currentColor" opacity="0.65"/></svg>' },
+      archivalDiamond: { label: 'Archival Diamond (Nonfiction)', svg: '<svg viewBox="0 0 200 14" width="160" height="11" style="display:block;" xmlns="http://www.w3.org/2000/svg"><line x1="14" y1="7" x2="86" y2="7" stroke="currentColor" stroke-width="0.9" opacity="0.55"/><line x1="114" y1="7" x2="186" y2="7" stroke="currentColor" stroke-width="0.9" opacity="0.55"/><polygon points="100,2 108.5,7 100,12 91.5,7" fill="none" stroke="currentColor" stroke-width="1.15" opacity="0.86"/><line x1="97" y1="7" x2="103" y2="7" stroke="currentColor" stroke-width="1"/></svg>' },
+      scholarDoubleRule: { label: 'University Press Rule (Nonfiction)', svg: '<svg viewBox="0 0 200 12" width="160" height="10" style="display:block;" xmlns="http://www.w3.org/2000/svg"><line x1="10" y1="4.2" x2="91" y2="4.2" stroke="currentColor" stroke-width="1.35" opacity="0.78"/><line x1="10" y1="8" x2="91" y2="8" stroke="currentColor" stroke-width="0.6" opacity="0.45"/><line x1="109" y1="4.2" x2="190" y2="4.2" stroke="currentColor" stroke-width="1.35" opacity="0.78"/><line x1="109" y1="8" x2="190" y2="8" stroke="currentColor" stroke-width="0.6" opacity="0.45"/><rect x="97.8" y="3.8" width="4.4" height="4.4" transform="rotate(45 100 6)" fill="currentColor" opacity="0.86"/></svg>' },
+      fleuron: { label: 'Classic Fleuron', svg: '<svg viewBox="0 0 180 18" width="144" height="14" style="display:block;" xmlns="http://www.w3.org/2000/svg"><line x1="12" y1="9" x2="72" y2="9" stroke="currentColor" stroke-width="0.75" opacity="0.48"/><text x="90" y="13.5" text-anchor="middle" font-size="13" fill="currentColor" opacity="0.84">❦</text><line x1="108" y1="9" x2="168" y2="9" stroke="currentColor" stroke-width="0.75" opacity="0.48"/></svg>' }
+    };
+
+    // Legacy flourish key mapping so existing book.json files upgrade smoothly
+    const LEGACY_FLOURISH_MAP = {
+      botanical: 'botanicalBlossom',
+      diamond: 'doubleRuleDiamond',
+      stars: 'sovereignStar',
+      swirl: 'heirloomFiligree'
+    };
+
+    // 6 Curated Genre Themes — pairing your exact Ebook & Print selections (all 100% centered, Title -> Flourish -> POV, uniform body prose)
     const THEME_PRESETS = {
-      sonoma: {
-        name: 'Sonoma Literary', desc: 'Georgia serif, uniform text, clean classic headers',
-        fontFamily: 'Georgia', headerStyle: 'classic', dropCaps: false,
-        sceneBreak: '✦ ✦ ✦', firstLineIndent: true,
-        printHeaderStyle: 'stacked', printFlourish: 'botanical', printFirstParaStyle: 'uniform'
+      romance: {
+        name: 'Romance',
+        desc: 'Ebook: Heirloom Filigree · Print: Heirloom Filigree',
+        fontFamily: 'Garamond',
+        headerStyle: 'romance',
+        ebookFlourish: 'heirloomFiligree',
+        ebookNumeralFormat: 'roman',
+        ebookSceneBreak: '❦',
+        sceneBreak: '❦',
+        dropCaps: false,
+        firstLineIndent: true,
+        showPovLine: true,
+        printHeaderStyle: 'heirloomFiligree',
+        printNumeralFormat: 'roman',
+        printFlourish: 'heirloomFiligree',
+        printTopSink: 'classic',
+        printFirstParaStyle: 'uniform'
       },
-      classic: {
-        name: 'Classic Novel', desc: 'EB Garamond, uniform text, ornate print crest',
-        fontFamily: 'Garamond', headerStyle: 'ornate', dropCaps: false,
-        sceneBreak: '❦', firstLineIndent: true,
-        printHeaderStyle: 'crest', printFlourish: 'fleuron', printFirstParaStyle: 'uniform'
+      mystery: {
+        name: 'Mystery / Thriller',
+        desc: 'Ebook: Tapered Lozenge · Print: Noir Cartouche',
+        fontFamily: 'Georgia',
+        headerStyle: 'mystery',
+        ebookFlourish: 'taperedLozenge',
+        ebookNumeralFormat: 'words',
+        ebookSceneBreak: '— ◆ —',
+        sceneBreak: '▪ ◆ ▪',
+        dropCaps: false,
+        firstLineIndent: true,
+        showPovLine: true,
+        printHeaderStyle: 'noirCartouche',
+        printNumeralFormat: 'padded',
+        printFlourish: 'noirBevel',
+        printTopSink: 'classic',
+        printFirstParaStyle: 'uniform'
       },
-      contemporary: {
-        name: 'Clean Contemporary', desc: 'Minimalist left headers, crisp Baskerville',
-        fontFamily: 'Baskerville', headerStyle: 'minimal', dropCaps: false,
-        sceneBreak: '* * *', firstLineIndent: false,
-        printHeaderStyle: 'minimal', printFlourish: 'none', printFirstParaStyle: 'uniform'
+      scifi: {
+        name: 'Science-Fiction',
+        desc: 'Ebook: Prism Crest · Print: Stepped Horizon',
+        fontFamily: 'Georgia',
+        headerStyle: 'scifi',
+        ebookFlourish: 'prismCrest',
+        ebookNumeralFormat: 'roman',
+        ebookSceneBreak: '✦ · ✦',
+        sceneBreak: '· — ·',
+        dropCaps: false,
+        firstLineIndent: true,
+        showPovLine: true,
+        printHeaderStyle: 'steppedHorizon',
+        printNumeralFormat: 'padded',
+        printFlourish: 'steppedBridge',
+        printTopSink: 'classic',
+        printFirstParaStyle: 'uniform'
       },
-      editorial: {
-        name: 'Bold Editorial', desc: 'Palatino serif, double plaque & subtle rule breaks',
-        fontFamily: 'Palatino', headerStyle: 'boldRule', dropCaps: false,
-        sceneBreak: 'rule', firstLineIndent: true,
-        printHeaderStyle: 'plaque', printFlourish: 'diamond', printFirstParaStyle: 'uniform'
+      fantasy: {
+        name: 'Fantasy',
+        desc: 'Ebook: Sovereign Star · Print: Starlight Roman',
+        fontFamily: 'Palatino',
+        headerStyle: 'fantasy',
+        ebookFlourish: 'sovereignStar',
+        ebookNumeralFormat: 'words',
+        ebookSceneBreak: '✦ ❖ ✦',
+        sceneBreak: '✧ · ✧',
+        dropCaps: false,
+        firstLineIndent: true,
+        showPovLine: true,
+        printHeaderStyle: 'starlightRoman',
+        printNumeralFormat: 'roman',
+        printFlourish: 'starlightGarland',
+        printTopSink: 'classic',
+        printFirstParaStyle: 'uniform'
+      },
+      literary: {
+        name: 'Literary Fiction',
+        desc: 'Ebook: Fine Press Sprig · Print: Double-Rule Monograph',
+        fontFamily: 'Palatino',
+        headerStyle: 'literary',
+        ebookFlourish: 'sonomaSprig',
+        ebookNumeralFormat: 'words',
+        ebookSceneBreak: '* * *',
+        sceneBreak: '— — —',
+        dropCaps: false,
+        firstLineIndent: true,
+        showPovLine: true,
+        printHeaderStyle: 'doubleRuleMonograph',
+        printNumeralFormat: 'arabic',
+        printFlourish: 'doubleRuleDiamond',
+        printTopSink: 'classic',
+        printFirstParaStyle: 'uniform'
+      },
+      nonfiction: {
+        name: 'Nonfiction',
+        desc: 'Ebook: University Press · Print: Archival Crest',
+        fontFamily: 'Baskerville',
+        headerStyle: 'nonfiction',
+        ebookFlourish: 'scholarDoubleRule',
+        ebookNumeralFormat: 'words',
+        ebookSceneBreak: '§',
+        sceneBreak: '• • •',
+        dropCaps: false,
+        firstLineIndent: true,
+        showPovLine: true,
+        printHeaderStyle: 'archivalCrest',
+        printNumeralFormat: 'roman',
+        printFlourish: 'archivalDiamond',
+        printTopSink: 'classic',
+        printFirstParaStyle: 'uniform'
       }
     };
 
@@ -114,22 +225,22 @@
     };
 
     const PRINT_HEADER_STYLES = [
-      { id: 'stacked', label: 'Classic Stacked' },
-      { id: 'crest', label: 'Ornate Crest' },
-      { id: 'watermark', label: 'Watermark Numeral' },
-      { id: 'plaque', label: 'Double Plaque' },
-      { id: 'leftRule', label: 'Left Accent Rule' },
-      { id: 'minimal', label: 'Literary Minimal' }
+      { id: 'heirloomFiligree', label: 'Heirloom Filigree (Rom)' },
+      { id: 'noirCartouche', label: 'Noir Cartouche (Mys)' },
+      { id: 'steppedHorizon', label: 'Stepped Horizon (Sci-Fi)' },
+      { id: 'starlightRoman', label: 'Starlight Roman (Fan)' },
+      { id: 'doubleRuleMonograph', label: 'Double-Rule Mono (Lit)' },
+      { id: 'archivalCrest', label: 'Archival Crest (NF)' }
     ];
 
-    const PRINT_FLOURISHES = {
-      none: { label: 'None', svg: '' },
-      botanical: { label: 'Botanical', svg: '<svg viewBox="0 0 120 18" width="96" height="14" xmlns="http://www.w3.org/2000/svg"><path d="M6 9 H46 M74 9 H114" stroke="currentColor" stroke-width="0.9" opacity="0.65"/><path d="M60 3 C55 7, 55 11, 60 15 C65 11, 65 7, 60 3 Z M49 9 C52 6, 55 6, 58 9 C55 12, 52 12, 49 9 Z M71 9 C68 6, 65 6, 62 9 C65 12, 68 12, 71 9 Z" fill="currentColor" opacity="0.8"/></svg>' },
-      diamond: { label: 'Diamond Rule', svg: '<svg viewBox="0 0 120 16" width="96" height="13" xmlns="http://www.w3.org/2000/svg"><line x1="8" y1="8" x2="50" y2="8" stroke="currentColor" stroke-width="0.9" opacity="0.6"/><polygon points="60,2 66,8 60,14 54,8" fill="none" stroke="currentColor" stroke-width="1.1"/><circle cx="60" cy="8" r="1.6" fill="currentColor"/><line x1="70" y1="8" x2="112" y2="8" stroke="currentColor" stroke-width="0.9" opacity="0.6"/></svg>' },
-      stars: { label: 'Three Stars', svg: '<svg viewBox="0 0 100 16" width="84" height="13" xmlns="http://www.w3.org/2000/svg"><text x="50" y="12" text-anchor="middle" font-size="11" letter-spacing="8" fill="currentColor" opacity="0.78">✦ ✦ ✦</text></svg>' },
-      fleuron: { label: 'Fleuron', svg: '<svg viewBox="0 0 100 18" width="84" height="14" xmlns="http://www.w3.org/2000/svg"><line x1="12" y1="9" x2="38" y2="9" stroke="currentColor" stroke-width="0.8" opacity="0.5"/><text x="50" y="13" text-anchor="middle" font-size="13" fill="currentColor">❦</text><line x1="62" y1="9" x2="88" y2="9" stroke="currentColor" stroke-width="0.8" opacity="0.5"/></svg>' },
-      swirl: { label: 'Filigree Swirl', svg: '<svg viewBox="0 0 120 18" width="96" height="14" xmlns="http://www.w3.org/2000/svg"><path d="M10 9 Q35 2 60 9 T110 9" fill="none" stroke="currentColor" stroke-width="1" opacity="0.7"/><circle cx="60" cy="9" r="2.2" fill="currentColor"/></svg>' }
-    };
+    const EBOOK_HEADER_STYLES = [
+      { id: 'romance', label: 'Romance — Heirloom Filigree' },
+      { id: 'mystery', label: 'Mystery — Tapered Lozenge' },
+      { id: 'scifi', label: 'Sci-Fi — Prism Crest' },
+      { id: 'fantasy', label: 'Fantasy — Sovereign Star' },
+      { id: 'literary', label: 'Literary — Fine Press Sprig' },
+      { id: 'nonfiction', label: 'Nonfiction — University Press' }
+    ];
 
     const SINK_MAP = { compact: '0.45in', classic: '0.95in', deep: '1.45in' };
 
@@ -196,7 +307,7 @@
     }
 
     // =========================================================================
-    // 3. HELPERS (Words, XML, Print Headings, Wrap Math, Google Docs Cleaner, EPUB 3)
+    // 3. TEXT, HEADING, WRAP & EPUB HELPERS
     // =========================================================================
 
     function countWords(html) {
@@ -204,44 +315,72 @@
       const cleaned = String(html)
         .replace(/<div[^>]*class="scene-break"[^>]*>.*?<\/div>/gi, ' ')
         .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
         .replace(/&[a-z]+;/gi, ' ')
-        .replace(/[✦*◆❖❦—~]+/g, ' ')
+        .replace(/[✦✧❖◆❦▪§*—~·•]+/g, ' ')
         .trim();
       return cleaned ? cleaned.split(/\s+/).filter(Boolean).length : 0;
     }
 
     function escapeXml(str) {
       return String(str || '')
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    function resolveFlourishSvg(key) {
+      if (!key || key === 'none') return '';
+      const mapped = LEGACY_FLOURISH_MAP[key] || key;
+      return PRINT_FLOURISHES[mapped]?.svg || '';
     }
 
     function getPrintTheme(theme = {}) {
+      const pf = LEGACY_FLOURISH_MAP[theme.printFlourish] || theme.printFlourish || 'doubleRuleDiamond';
       return {
-        printHeaderStyle: theme.printHeaderStyle || 'stacked',
-        printNumeralFormat: theme.printNumeralFormat || 'words',
-        printFlourish: theme.printFlourish ?? 'botanical',
+        printHeaderStyle: theme.printHeaderStyle || 'doubleRuleMonograph',
+        printNumeralFormat: theme.printNumeralFormat || 'arabic',
+        printFlourish: pf,
         printTopSink: theme.printTopSink || 'classic',
         printFirstParaStyle: theme.printFirstParaStyle || 'uniform',
         printRunningHeaderStyle: theme.printRunningHeaderStyle || 'author-book',
         printHideHeaderOnChapterStart: theme.printHideHeaderOnChapterStart !== false,
         printPageNumberPos: theme.printPageNumberPos || 'center',
         printStartRecto: Boolean(theme.printStartRecto),
-        showGutterGuides: theme.showGutterGuides !== false
+        showGutterGuides: theme.showGutterGuides !== false,
+        showPovLine: theme.showPovLine !== false
       };
     }
 
-    // Ensures old cached books don't force drop caps or small caps unless user explicitly opts in
+    function getEbookTheme(theme = {}) {
+      const styleMap = { classic: 'literary', ornate: 'romance', minimal: 'literary', boldRule: 'mystery' };
+      const headerStyle = styleMap[theme.headerStyle] || theme.headerStyle || 'literary';
+      const fallbackPreset = THEME_PRESETS[headerStyle] || THEME_PRESETS.literary;
+      const ef = LEGACY_FLOURISH_MAP[theme.ebookFlourish] || theme.ebookFlourish || fallbackPreset.ebookFlourish;
+      return {
+        headerStyle,
+        ebookFlourish: ef,
+        ebookNumeralFormat: theme.ebookNumeralFormat || fallbackPreset.ebookNumeralFormat || 'words',
+        ebookSceneBreak: theme.ebookSceneBreak || theme.sceneBreak || fallbackPreset.ebookSceneBreak,
+        showPovLine: theme.showPovLine !== false
+      };
+    }
+
+    // Ensures old cached books migrate cleanly to Literary Fiction & keep uniform chapter text by default
     function normalizeBookTheme(theme = {}) {
-      const next = { ...THEME_PRESETS.sonoma, ...theme };
+      const presetKey = THEME_PRESETS[theme.preset] ? theme.preset : 'literary';
+      const base = THEME_PRESETS[presetKey];
+      const next = { ...base, ...theme, preset: presetKey };
       if (!next.firstParaOptIn) {
         next.dropCaps = false;
         next.printFirstParaStyle = 'uniform';
       }
-      if (next.printHideHeaderOnChapterStart === undefined) {
-        next.printHideHeaderOnChapterStart = true;
-      }
+      if (next.printHideHeaderOnChapterStart === undefined) next.printHideHeaderOnChapterStart = true;
+      if (next.showPovLine === undefined) next.showPovLine = true;
+      if (LEGACY_FLOURISH_MAP[next.printFlourish]) next.printFlourish = LEGACY_FLOURISH_MAP[next.printFlourish];
+      if (!next.ebookFlourish) next.ebookFlourish = base.ebookFlourish;
       return next;
     }
 
@@ -271,62 +410,170 @@
       if (!parsed.isChapter || !parsed.num) return '';
       if (format === 'roman') return `Chapter ${toRoman(parsed.num)}`;
       if (format === 'arabic') return `Chapter ${parsed.num}`;
-      if (format === 'padded') return String(parsed.num).padStart(2, '0');
+      if (format === 'padded') return `Chapter ${String(parsed.num).padStart(2, '0')}`;
       return `Chapter ${numberToWords(parsed.num)}`;
     }
 
-    function buildPrintChapterHeaderHtml(title, theme, forPreview = false) {
+    // Builds your 6 curated, 100% centered Kindle-safe Ebook Chapter Headers (Strict order: Label -> Title -> Flourish -> POV)
+    function buildEbookChapterHeaderData(title, theme, povText = '') {
+      const et = getEbookTheme(theme);
+      const parsed = parseChapterHeading(title);
+      const sub = parsed.subtitle || parsed.raw;
+      const pov = et.showPovLine ? String(povText || '').trim() : '';
+      const flourishSvg = resolveFlourishSvg(et.ebookFlourish);
+      const style = et.headerStyle;
+
+      if (style === 'romance') {
+        const label = parsed.isChapter && parsed.num ? formatChapterNumberLabel(parsed, et.ebookNumeralFormat).toUpperCase() : '';
+        return {
+          style, label, title: sub, flourishSvg,
+          povText: pov ? `— ${pov} —` : '',
+          titleFont: "'Playfair Display', Georgia, serif", titleStyle: 'font-weight:600;font-size:1.5em;',
+          povStyle: 'font-style:italic;font-size:0.88em;letter-spacing:0.04em;margin-top:4px;'
+        };
+      }
+      if (style === 'mystery') {
+        const label = parsed.isChapter && parsed.num ? formatChapterNumberLabel(parsed, et.ebookNumeralFormat) : '';
+        return {
+          style, label, title: sub, flourishSvg,
+          povText: pov,
+          titleFont: "'Palatino Linotype', 'Book Antiqua', Palatino, serif", titleStyle: 'font-weight:700;font-size:1.45em;',
+          povStyle: 'font-size:0.74em;letter-spacing:0.2em;text-transform:uppercase;margin-top:5px;'
+        };
+      }
+      if (style === 'scifi') {
+        const label = parsed.isChapter && parsed.num ? formatChapterNumberLabel(parsed, et.ebookNumeralFormat).toUpperCase() : '';
+        return {
+          style, label, title: sub, flourishSvg,
+          povText: pov ? `— ${pov} —` : '',
+          titleFont: "'Palatino Linotype', 'Book Antiqua', Palatino, serif", titleStyle: 'font-weight:400;font-size:1.52em;letter-spacing:0.04em;',
+          povStyle: "font-family:'Inter',system-ui,sans-serif;font-size:0.7em;letter-spacing:0.24em;text-transform:uppercase;margin-top:5px;"
+        };
+      }
+      if (style === 'fantasy') {
+        const label = parsed.isChapter && parsed.num ? formatChapterNumberLabel(parsed, et.ebookNumeralFormat) : '';
+        return {
+          style, label, title: sub, flourishSvg,
+          povText: pov ? `— ${pov} —` : '',
+          titleFont: "'Cormorant Garamond', Georgia, serif", titleStyle: 'font-weight:700;font-size:1.78em;line-height:1.15;',
+          povStyle: 'font-size:0.74em;letter-spacing:0.24em;text-transform:uppercase;margin-top:4px;'
+        };
+      }
+      if (style === 'nonfiction') {
+        const label = parsed.isChapter && parsed.num ? formatChapterNumberLabel(parsed, et.ebookNumeralFormat).toUpperCase() : '';
+        return {
+          style, label, title: sub, flourishSvg,
+          povText: pov,
+          titleFont: "'EB Garamond', Garamond, Georgia, serif", titleStyle: 'font-weight:600;font-size:1.52em;',
+          povStyle: 'font-style:italic;font-size:0.86em;margin-top:5px;'
+        };
+      }
+      // Literary Fiction — Fine Press Sprig (default)
+      const label = parsed.isChapter && parsed.num ? formatChapterNumberLabel(parsed, et.ebookNumeralFormat) : '';
+      return {
+        style: 'literary', label, title: sub, flourishSvg,
+        povText: pov,
+        titleFont: "'Libre Baskerville', Baskerville, Georgia, serif", titleStyle: 'font-weight:400;font-size:1.42em;',
+        povStyle: 'font-style:italic;font-size:0.86em;margin-top:5px;'
+      };
+    }
+
+    function buildEbookChapterHeaderHtml(title, theme, forPreview = true, povText = '') {
+      const h = buildEbookChapterHeaderData(title, theme, povText);
+      return `<div style="text-align:center;margin-bottom:${forPreview ? '1.35em' : '1.5em'};">
+        ${h.label ? `<div style="font-size:0.68em;letter-spacing:0.26em;text-transform:uppercase;opacity:0.58;margin-bottom:3px;">${escapeXml(h.label)}</div>` : ''}
+        <div style="font-family:${h.titleFont};${h.titleStyle}line-height:1.22;margin:2px 0 7px;">${escapeXml(h.title)}</div>
+        ${h.flourishSvg ? `<div style="display:flex;justify-content:center;line-height:1;">${h.flourishSvg}</div>` : ''}
+        ${h.povText ? `<div style="${h.povStyle}opacity:0.8;line-height:1.3;">${escapeXml(h.povText)}</div>` : ''}
+      </div>`;
+    }
+
+    // Builds your 6 curated, 100% centered Print Publishing Chapter Headers (Strict order: Label/Watermark -> Title -> Flourish -> POV)
+    function buildPrintChapterHeaderHtml(title, theme, forPreview = false, povText = '') {
       const pt = getPrintTheme(theme);
       const parsed = parseChapterHeading(title);
-      const label = formatChapterNumberLabel(parsed, pt.printNumeralFormat);
       const sub = parsed.subtitle || parsed.raw;
-      const flourish = PRINT_FLOURISHES[pt.printFlourish]?.svg || '';
+      const pov = pt.showPovLine ? String(povText || '').trim() : '';
+      const flourish = resolveFlourishSvg(pt.printFlourish);
       const scale = forPreview ? 0.68 : 1;
       const sz = (ptSize) => `${(ptSize * scale).toFixed(1)}pt`;
+      const mb = forPreview ? '16px' : '0.42in';
+      const roman = parsed.num ? toRoman(parsed.num) : '';
+      const padNum = parsed.num ? String(parsed.num).padStart(2, '0') : '';
 
-      if (pt.printHeaderStyle === 'minimal') {
-        return `<div style="text-align:left;margin-bottom:${forPreview ? '14px' : '0.42in'};">
-          ${label ? `<div style="font-size:${sz(9)};letter-spacing:0.22em;text-transform:uppercase;opacity:0.6;margin-bottom:4px;">${escapeXml(label)}</div>` : ''}
-          <div style="font-size:${sz(20)};font-weight:600;line-height:1.2;">${escapeXml(sub)}</div>
-        </div>`;
-      }
-      if (pt.printHeaderStyle === 'leftRule') {
-        return `<div style="text-align:left;border-left:2.5pt solid #334155;padding-left:${forPreview ? '10px' : '0.18in'};margin-bottom:${forPreview ? '14px' : '0.42in'};">
-          ${label ? `<div style="font-size:${sz(8.5)};letter-spacing:0.22em;text-transform:uppercase;opacity:0.65;">${escapeXml(label)}</div>` : ''}
-          <div style="font-size:${sz(19)};font-weight:600;line-height:1.2;margin-top:2px;">${escapeXml(sub)}</div>
-        </div>`;
-      }
-      if (pt.printHeaderStyle === 'plaque') {
-        return `<div style="text-align:center;border-top:1pt solid #475569;border-bottom:1pt solid #475569;padding:${forPreview ? '8px 6px' : '0.18in 0.12in'};margin-bottom:${forPreview ? '14px' : '0.42in'};">
-          ${label ? `<div style="font-size:${sz(8.5)};letter-spacing:0.28em;text-transform:uppercase;opacity:0.7;">${escapeXml(label)}</div>` : ''}
-          <div style="font-size:${sz(19)};font-weight:600;line-height:1.25;margin-top:3px;">${escapeXml(sub)}</div>
-          ${flourish ? `<div style="margin-top:5px;display:flex;justify-content:center;opacity:0.75;">${flourish}</div>` : ''}
-        </div>`;
-      }
-      if (pt.printHeaderStyle === 'watermark') {
-        const bgNum = parsed.num ? (pt.printNumeralFormat === 'roman' ? toRoman(parsed.num) : String(parsed.num).padStart(2, '0')) : '';
-        return `<div style="position:relative;text-align:center;padding:${forPreview ? '12px 0' : '0.28in 0'};margin-bottom:${forPreview ? '12px' : '0.38in'};">
-          ${bgNum ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:${sz(54)};font-weight:700;opacity:0.08;line-height:1;pointer-events:none;">${escapeXml(bgNum)}</div>` : ''}
-          <div style="position:relative;z-index:1;">
-            ${label ? `<div style="font-size:${sz(8.5)};letter-spacing:0.25em;text-transform:uppercase;opacity:0.65;">${escapeXml(label)}</div>` : ''}
-            <div style="font-size:${sz(20)};font-weight:600;line-height:1.2;margin-top:3px;">${escapeXml(sub)}</div>
-            ${flourish ? `<div style="margin-top:5px;display:flex;justify-content:center;opacity:0.75;">${flourish}</div>` : ''}
+      // 1. Romance — Heirloom Filigree (Ghosted Roman + Playfair + Filigree + Em-Dash Italic POV)
+      if (pt.printHeaderStyle === 'heirloomFiligree' || pt.printHeaderStyle === 'crest') {
+        const label = parsed.isChapter ? formatChapterNumberLabel(parsed, pt.printNumeralFormat).toUpperCase() : '';
+        return `<div style="text-align:center;margin-bottom:${mb};">
+          <div style="position:relative;padding:${forPreview ? '9px 0 4px' : '0.22in 0 0.08in'};">
+            ${roman ? `<div style="font-family:'Cormorant Garamond',Georgia,serif;position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:${sz(58)};font-weight:300;opacity:0.09;line-height:1;pointer-events:none;">${escapeXml(roman)}</div>` : ''}
+            <div style="position:relative;z-index:1;">
+              ${label ? `<div style="font-size:${sz(8.5)};letter-spacing:0.3em;text-transform:uppercase;opacity:0.56;">${escapeXml(label)}</div>` : ''}
+              <div style="font-family:'Playfair Display',Georgia,serif;font-size:${sz(20.5)};font-weight:600;line-height:1.2;margin-top:3px;">${escapeXml(sub)}</div>
+            </div>
           </div>
+          ${flourish ? `<div style="display:flex;justify-content:center;margin-top:4px;line-height:1;">${flourish}</div>` : ''}
+          ${pov ? `<div style="font-size:${sz(11.5)};font-style:italic;opacity:0.8;margin-top:${forPreview ? '5px' : '0.1in'};">— ${escapeXml(pov)} —</div>` : ''}
         </div>`;
       }
-      if (pt.printHeaderStyle === 'crest') {
-        return `<div style="text-align:center;margin-bottom:${forPreview ? '14px' : '0.45in'};">
-          ${flourish ? `<div style="margin-bottom:5px;display:flex;justify-content:center;opacity:0.75;">${flourish}</div>` : ''}
-          ${label ? `<div style="font-size:${sz(9)};letter-spacing:0.26em;text-transform:uppercase;opacity:0.65;">${escapeXml(label)}</div>` : ''}
-          <div style="font-size:${sz(21)};font-weight:600;font-style:italic;line-height:1.22;margin-top:3px;">${escapeXml(sub)}</div>
-          ${flourish ? `<div style="margin-top:6px;display:flex;justify-content:center;opacity:0.75;">${flourish}</div>` : ''}
+
+      // 2. Mystery / Thriller — Noir Cartouche (Bold Playfair + Noir Bevel + Tracked Sans POV)
+      if (pt.printHeaderStyle === 'noirCartouche' || pt.printHeaderStyle === 'plaque') {
+        const label = parsed.isChapter ? formatChapterNumberLabel(parsed, pt.printNumeralFormat).toUpperCase() : '';
+        return `<div style="text-align:center;margin-bottom:${mb};">
+          ${label ? `<div style="font-family:'Inter',system-ui,sans-serif;font-size:${sz(8.5)};font-weight:600;letter-spacing:0.32em;text-transform:uppercase;opacity:0.58;">${escapeXml(label)}</div>` : ''}
+          <div style="font-family:'Playfair Display',Georgia,serif;font-size:${sz(20.5)};font-weight:700;line-height:1.2;margin:4px 0 8px;">${escapeXml(sub)}</div>
+          ${flourish ? `<div style="display:flex;justify-content:center;line-height:1;">${flourish}</div>` : ''}
+          ${pov ? `<div style="font-family:'Inter',system-ui,sans-serif;font-size:${sz(8.5)};font-weight:600;letter-spacing:0.24em;text-transform:uppercase;opacity:0.78;margin-top:${forPreview ? '6px' : '0.11in'};">${escapeXml(pov)}</div>` : ''}
         </div>`;
       }
-      // Classic Stacked
-      return `<div style="text-align:center;margin-bottom:${forPreview ? '14px' : '0.42in'};">
-        ${label ? `<div style="font-size:${sz(9)};letter-spacing:0.24em;text-transform:uppercase;opacity:0.62;margin-bottom:4px;">${escapeXml(label)}</div>` : ''}
-        <div style="font-size:${sz(20)};font-weight:600;line-height:1.22;">${escapeXml(sub)}</div>
-        ${flourish ? `<div style="margin-top:7px;display:flex;justify-content:center;opacity:0.75;">${flourish}</div>` : ''}
+
+      // 3. Science-Fiction — Stepped Horizon (Light Ghost 07 + Clean Sans Title + Stepped Bridge + Mono [ POV ])
+      if (pt.printHeaderStyle === 'steppedHorizon' || pt.printHeaderStyle === 'watermark') {
+        return `<div style="text-align:center;margin-bottom:${mb};">
+          <div style="position:relative;padding:${forPreview ? '10px 0 4px' : '0.24in 0 0.08in'};">
+            ${padNum ? `<div style="font-family:'Inter',system-ui,sans-serif;position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:${sz(56)};font-weight:300;opacity:0.08;line-height:1;pointer-events:none;">${escapeXml(padNum)}</div>` : ''}
+            <div style="position:relative;z-index:1;">
+              <div style="font-family:'Inter',system-ui,sans-serif;font-size:${sz(19)};font-weight:600;letter-spacing:0.05em;line-height:1.22;">${escapeXml(sub)}</div>
+            </div>
+          </div>
+          ${flourish ? `<div style="display:flex;justify-content:center;margin-top:4px;line-height:1;">${flourish}</div>` : ''}
+          ${pov ? `<div style="font-family:'JetBrains Mono',monospace;font-size:${sz(8.5)};letter-spacing:0.16em;text-transform:uppercase;opacity:0.76;margin-top:${forPreview ? '6px' : '0.11in'};">[ ${escapeXml(pov)} ]</div>` : ''}
+        </div>`;
+      }
+
+      // 4. Fantasy — Starlight Roman (Ghosted Roman + Italic Cormorant + Starlight Garland + Tight · POV ·)
+      if (pt.printHeaderStyle === 'starlightRoman') {
+        return `<div style="text-align:center;margin-bottom:${mb};">
+          <div style="position:relative;padding:${forPreview ? '9px 0 4px' : '0.22in 0 0.06in'};">
+            ${roman ? `<div style="font-family:'Cormorant Garamond',Georgia,serif;position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:${sz(58)};font-weight:400;opacity:0.09;line-height:1;pointer-events:none;">${escapeXml(roman)}</div>` : ''}
+            <div style="position:relative;z-index:1;">
+              <div style="font-family:'Cormorant Garamond',Georgia,serif;font-size:${sz(25.5)};font-style:italic;font-weight:600;line-height:1.15;">${escapeXml(sub)}</div>
+            </div>
+          </div>
+          ${flourish ? `<div style="display:flex;justify-content:center;margin-top:3px;line-height:1;">${flourish}</div>` : ''}
+          ${pov ? `<div style="font-size:${sz(9.2)};letter-spacing:0.26em;text-transform:uppercase;opacity:0.8;margin-top:${forPreview ? '2px' : '0.04in'};line-height:1.25;">· ${escapeXml(pov)} ·</div>` : ''}
+        </div>`;
+      }
+
+      // 5. Nonfiction — Archival Crest (CHAPTER III + Bold Baskerville + Archival Diamond + Framed Tag)
+      if (pt.printHeaderStyle === 'archivalCrest') {
+        const label = parsed.isChapter ? formatChapterNumberLabel(parsed, pt.printNumeralFormat).toUpperCase() : '';
+        return `<div style="text-align:center;margin-bottom:${mb};">
+          ${label ? `<div style="font-size:${sz(8.8)};letter-spacing:0.3em;text-transform:uppercase;opacity:0.58;">${escapeXml(label)}</div>` : ''}
+          <div style="font-family:'Libre Baskerville',Baskerville,Georgia,serif;font-size:${sz(18.5)};font-weight:700;line-height:1.24;margin:4px 0 8px;">${escapeXml(sub)}</div>
+          ${flourish ? `<div style="display:flex;justify-content:center;line-height:1;">${flourish}</div>` : ''}
+          ${pov ? `<div style="font-size:${sz(9.2)};letter-spacing:0.18em;text-transform:uppercase;opacity:0.76;margin-top:${forPreview ? '6px' : '0.11in'};">— ${escapeXml(pov)} —</div>` : ''}
+        </div>`;
+      }
+
+      // 6. Literary Fiction — Double-Rule Monograph (Default: Full "Chapter 1" + Tracked Title + Double-Rule Diamond + Italic POV)
+      const label = parsed.isChapter ? formatChapterNumberLabel(parsed, pt.printNumeralFormat) : '';
+      return `<div style="text-align:center;margin-bottom:${mb};">
+        ${label ? `<div style="font-size:${sz(9.5)};letter-spacing:0.22em;opacity:0.6;">${escapeXml(label)}</div>` : ''}
+        <div style="font-size:${sz(15.5)};font-weight:600;letter-spacing:0.18em;text-transform:uppercase;line-height:1.3;margin:5px 0 8px;">${escapeXml(sub)}</div>
+        ${flourish ? `<div style="display:flex;justify-content:center;line-height:1;">${flourish}</div>` : ''}
+        ${pov ? `<div style="font-size:${sz(11.2)};font-style:italic;opacity:0.78;margin-top:${forPreview ? '5px' : '0.09in'};">${escapeXml(pov)}</div>` : ''}
       </div>`;
     }
 
@@ -550,7 +797,9 @@
     // DOM-based XHTML sanitizer: guarantees 100% valid KDP EPUB 3 XHTML (no unescaped &, contenteditable, dangling #anchors, or invalid HTML entities)
     function buildKdpChapterXhtml(doc, book) {
       const NS = 'http://www.w3.org/1999/xhtml';
-      const sceneSym = book.theme.sceneBreak === 'rule' ? '────────' : (book.theme.sceneBreak || '✦ ✦ ✦');
+      const et = getEbookTheme(book.theme);
+      const rawBreak = et.ebookSceneBreak || book.theme.sceneBreak || '✦ ✦ ✦';
+      const sceneSym = rawBreak === 'rule' ? '────────' : rawBreak;
       const isMs = doc.section === 'manuscript';
       const safeTitle = stripInvalidXmlChars((doc.title || 'Untitled').trim()) || 'Untitled';
 
@@ -579,10 +828,42 @@
       const body = xmlDoc.createElementNS(NS, 'body');
       body.setAttribute('class', isMs ? 'manuscript' : 'matter');
       if (isMs) {
+        const hdr = buildEbookChapterHeaderData(safeTitle, book.theme, doc.pov || '');
+        const hdrDiv = xmlDoc.createElementNS(NS, 'div');
+        hdrDiv.setAttribute('class', 'chapter-header');
+
+        if (hdr.label) {
+          const lblP = xmlDoc.createElementNS(NS, 'p');
+          lblP.setAttribute('class', 'chapter-label');
+          lblP.textContent = stripInvalidXmlChars(hdr.label);
+          hdrDiv.appendChild(lblP);
+        }
+
         const h1 = xmlDoc.createElementNS(NS, 'h1');
         h1.setAttribute('class', 'chapter-title');
-        h1.textContent = safeTitle;
-        body.appendChild(h1);
+        h1.textContent = stripInvalidXmlChars(hdr.title || safeTitle);
+        hdrDiv.appendChild(h1);
+
+        if (hdr.flourishSvg) {
+          try {
+            const svgDoc = new DOMParser().parseFromString(hdr.flourishSvg, 'image/svg+xml');
+            if (svgDoc.documentElement && !svgDoc.querySelector('parsererror')) {
+              const flDiv = xmlDoc.createElementNS(NS, 'div');
+              flDiv.setAttribute('class', 'chapter-flourish');
+              flDiv.appendChild(xmlDoc.importNode(svgDoc.documentElement, true));
+              hdrDiv.appendChild(flDiv);
+            }
+          } catch (e) {}
+        }
+
+        if (hdr.povText) {
+          const povP = xmlDoc.createElementNS(NS, 'p');
+          povP.setAttribute('class', 'chapter-pov');
+          povP.textContent = stripInvalidXmlChars(hdr.povText);
+          hdrDiv.appendChild(povP);
+        }
+
+        body.appendChild(hdrDiv);
       }
 
       const trimEdgeBreaks = (pEl) => {
@@ -829,9 +1110,17 @@
       const bookAuthor = stripInvalidXmlChars((book.metadata.author || 'Author').trim()) || 'Author';
       const fontCss = FONT_MAP[book.theme.fontFamily] || 'Georgia, serif';
       const indentOn = Boolean(book.theme.firstLineIndent);
+      const et = getEbookTheme(book.theme);
+      const povItalic = et.headerStyle === 'romance' || et.headerStyle === 'literary' || et.headerStyle === 'nonfiction';
+      const povUpper = et.headerStyle === 'mystery' || et.headerStyle === 'scifi' || et.headerStyle === 'fantasy';
 
       const css = `body { font-family: ${fontCss}; line-height: 1.65; margin: 5%; }
-h1.chapter-title { text-align: ${book.theme.headerStyle === 'minimal' ? 'left' : 'center'}; font-size: 1.7em; margin: 1.8em 0 1.1em; font-weight: normal; }
+div.chapter-header { text-align: center; margin: 1.6em 0 1.45em; page-break-inside: avoid; break-inside: avoid; }
+div.chapter-header p.chapter-label, body.manuscript div.chapter-header p.chapter-label { text-align: center; text-indent: 0; margin: 0 0 0.35em 0; font-size: 0.72em; letter-spacing: 0.25em; text-transform: uppercase; opacity: 0.62; }
+h1.chapter-title { text-align: center; font-size: 1.65em; line-height: 1.2; margin: 0 0 0.38em 0; font-weight: ${et.headerStyle === 'mystery' || et.headerStyle === 'fantasy' ? 'bold' : 'normal'}; }
+div.chapter-flourish { text-align: center; margin: 0.3em auto 0.25em; line-height: 1; }
+div.chapter-flourish svg { display: inline-block; max-width: 72%; height: auto; }
+div.chapter-header p.chapter-pov, body.manuscript div.chapter-header p.chapter-pov { text-align: center; text-indent: 0; margin: 0.32em 0 0 0; font-size: ${povUpper ? '0.74em' : '0.88em'}; font-style: ${povItalic ? 'italic' : 'normal'}; letter-spacing: ${povUpper ? '0.22em' : '0.04em'}; text-transform: ${povUpper ? 'uppercase' : 'none'}; opacity: 0.8; }
 h2, h3 { margin: 1.2em 0 0.5em; font-weight: bold; }
 p { margin: 0 0 0.75em 0; text-indent: 0; }
 body.manuscript p { margin: ${indentOn ? '0' : '0 0 0.8em 0'}; text-indent: ${indentOn ? '1.5em' : '0'}; }
@@ -1033,15 +1322,15 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
           copyrightYear: '2026', isbn: '', hardcoverIsbn: '',
           bookWordTarget: 68000, coverType: 'teal', customCoverDataUrl: ''
         },
-        theme: normalizeBookTheme({ ...THEME_PRESETS.sonoma, preset: 'sonoma', trimSize: '5.5x8.5' }),
+        theme: normalizeBookTheme({ ...THEME_PRESETS.literary, preset: 'literary', trimSize: '5.5x8.5' }),
         docs: [
-          { id: 'd-title', section: 'front', title: 'Title Page', content: '<p style="text-align:center;"><strong>GOLDEN CHILD</strong></p><p style="text-align:center;"><em>A Novel</em></p><p style="text-align:center;">Mercer</p>', synopsis: '', notes: '', status: 'Final', wordTarget: 20, includeInCompile: true, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
-          { id: 'd-copy', section: 'front', title: 'Copyright Page', content: '<p><strong>Golden Child</strong></p><p>Copyright © 2026 by Mercer. All rights reserved.</p><p>Published for Amazon Kindle &amp; KDP Print.</p>', synopsis: '', notes: '', status: 'Final', wordTarget: 60, includeInCompile: true, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
-          { id: 'd-ch1', section: 'manuscript', title: 'Chapter 1: Table for Five', content: '<p>Matt and Hannah decided not to have a wedding party, which they announced in a cheerful group text six months ago like they were liberating the rest of us from medieval serfdom.</p><p><em>We just want everyone to relax and enjoy the day!</em> Hannah had texted, followed by two champagne-flute emojis and a Pinterest link.</p><p>In practice, "no bridesmaids" meant I still had to buy a floor-length dress in an approved shade of dusty eucalyptus, pay sixty-five dollars to have the hem taken up so I wouldn\'t face-plant into Sonoma gravel, and chip in for a stand mixer that costs more than my monthly car insurance—just without the structural dignity of holding a bouquet.</p><div class="scene-break" contenteditable="false">✦ ✦ ✦</div><p>Connect your Google Drive in the top right to open your live <strong>My Drive / AllTheWords / Golden Child</strong> folder with every full chapter and native Google Docs italics.</p>', synopsis: 'Sonoma vineyard wedding; Aunt Barb & Cousin Jason; five-chair shift.', notes: '', status: 'Drafted', wordTarget: 3100, includeInCompile: true, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
-          { id: 'd-ch2', section: 'manuscript', title: 'Chapter 2: Slope and Intercept', content: '<p>By six-forty on Monday morning, the Sonoma wine-country illusion has completely evaporated, replaced by the gray, democratic misery of Interstate 680 south.</p><p>Room 214 smells faintly of dry-erase cleaner, old linoleum, and thirty-four teenagers\' collective reluctance to be conscious before eight in the morning. I uncap a fresh black Expo marker to write the day\'s warm-up on the whiteboard: <em>Find the slope, y-intercept, and vertex. Show all work.</em></p>', synopsis: 'Monday commute across the Benicia-Martinez Bridge; Room 214.', notes: '', status: 'Drafted', wordTarget: 3100, includeInCompile: true, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
-          { id: 'd-also', section: 'back', title: 'Also By Mercer', content: '<p>Thank you for reading <em>Golden Child</em>! Please consider leaving a review on <a href="https://www.amazon.com/">Amazon</a>.</p>', synopsis: 'Back matter catalog.', notes: '', status: 'Drafted', wordTarget: 80, includeInCompile: true, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
-          { id: 'd-bible', section: 'reference', title: 'Story Bible: Golden Child', content: '<h3>Core Specs</h3><p>First-person present tense literary fiction set in Sonoma, Fairfield, and the East Bay. Signature motif: fading gold / dirty blonde hills.</p>', synopsis: 'Pinned Story Bible.', notes: '', status: 'Drafted', wordTarget: 0, includeInCompile: false, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
-          { id: 'd-arch', section: 'archive', title: 'Golden Child — Draft (Backup)', content: '<p><em>Archived backup — never compiles into EPUB or Print PDF.</em></p>', synopsis: 'Excluded backup.', notes: '', status: 'Outline', wordTarget: 0, includeInCompile: false, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now }
+          { id: 'd-title', section: 'front', title: 'Title Page', pov: '', content: '<p style="text-align:center;"><strong>GOLDEN CHILD</strong></p><p style="text-align:center;"><em>A Novel</em></p><p style="text-align:center;">Mercer</p>', synopsis: '', notes: '', status: 'Final', wordTarget: 20, includeInCompile: true, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
+          { id: 'd-copy', section: 'front', title: 'Copyright Page', pov: '', content: '<p><strong>Golden Child</strong></p><p>Copyright © 2026 by Mercer. All rights reserved.</p><p>Published for Amazon Kindle &amp; KDP Print.</p>', synopsis: '', notes: '', status: 'Final', wordTarget: 60, includeInCompile: true, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
+          { id: 'd-ch1', section: 'manuscript', title: 'Chapter 1: Table for Five', pov: 'Erin', content: '<p>Matt and Hannah decided not to have a wedding party, which they announced in a cheerful group text six months ago like they were liberating the rest of us from medieval serfdom.</p><p><em>We just want everyone to relax and enjoy the day!</em> Hannah had texted, followed by two champagne-flute emojis and a Pinterest link.</p><p>In practice, "no bridesmaids" meant I still had to buy a floor-length dress in an approved shade of dusty eucalyptus, pay sixty-five dollars to have the hem taken up so I wouldn\'t face-plant into Sonoma gravel, and chip in for a stand mixer that costs more than my monthly car insurance—just without the structural dignity of holding a bouquet.</p><div class="scene-break" contenteditable="false">✦ ✦ ✦</div><p>Connect your Google Drive in the top right to open your live <strong>My Drive / AllTheWords / Golden Child</strong> folder with every full chapter and native Google Docs italics.</p>', synopsis: 'Sonoma vineyard wedding; Aunt Barb & Cousin Jason; five-chair shift.', notes: '', status: 'Drafted', wordTarget: 3100, includeInCompile: true, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
+          { id: 'd-ch2', section: 'manuscript', title: 'Chapter 2: Slope and Intercept', pov: 'Erin', content: '<p>By six-forty on Monday morning, the Sonoma wine-country illusion has completely evaporated, replaced by the gray, democratic misery of Interstate 680 south.</p><p>Room 214 smells faintly of dry-erase cleaner, old linoleum, and thirty-four teenagers\' collective reluctance to be conscious before eight in the morning. I uncap a fresh black Expo marker to write the day\'s warm-up on the whiteboard: <em>Find the slope, y-intercept, and vertex. Show all work.</em></p>', synopsis: 'Monday commute across the Benicia-Martinez Bridge; Room 214.', notes: '', status: 'Drafted', wordTarget: 3100, includeInCompile: true, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
+          { id: 'd-also', section: 'back', title: 'Also By Mercer', pov: '', content: '<p>Thank you for reading <em>Golden Child</em>! Please consider leaving a review on <a href="https://www.amazon.com/">Amazon</a>.</p>', synopsis: 'Back matter catalog.', notes: '', status: 'Drafted', wordTarget: 80, includeInCompile: true, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
+          { id: 'd-bible', section: 'reference', title: 'Story Bible: Golden Child', pov: '', content: '<h3>Core Specs</h3><p>First-person present tense literary fiction set in Sonoma, Fairfield, and the East Bay. Signature motif: fading gold / dirty blonde hills.</p>', synopsis: 'Pinned Story Bible.', notes: '', status: 'Drafted', wordTarget: 0, includeInCompile: false, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now },
+          { id: 'd-arch', section: 'archive', title: 'Golden Child — Draft (Backup)', pov: '', content: '<p><em>Archived backup — never compiles into EPUB or Print PDF.</em></p>', synopsis: 'Excluded backup.', notes: '', status: 'Outline', wordTarget: 0, includeInCompile: false, driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now }
         ]
       }];
     }
@@ -1276,12 +1565,12 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
       };
 
       const buildBookJsonManifest = useCallback((book) => ({
-        schemaVersion: '1.1.0', app: 'AllTheWords',
+        schemaVersion: '1.2.0', app: 'AllTheWords',
         driveFolderId: book.driveFolderId, driveFolderName: book.driveFolderName,
         metadata: book.metadata, theme: book.theme,
         docsMeta: book.docs.map((d, idx) => ({
           id: d.id, driveDocId: d.driveDocId, section: d.section, order: idx,
-          title: d.title, synopsis: d.synopsis || '', notes: d.notes || '',
+          title: d.title, pov: d.pov || '', synopsis: d.synopsis || '', notes: d.notes || '',
           status: d.status || 'Drafted', wordTarget: d.wordTarget || 0,
           includeInCompile: Boolean(d.includeInCompile)
         }))
@@ -1414,7 +1703,7 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
               const html = await DriveAPI.exportDocHtml(accessToken, file.id);
               const s = metaByDriveId[file.id];
               return {
-                id: s?.id || `gdoc-${file.id}`, section: s?.section || file.section, title: file.name, content: html,
+                id: s?.id || `gdoc-${file.id}`, section: s?.section || file.section, title: file.name, pov: s?.pov || '', content: html,
                 synopsis: s?.synopsis || '', notes: s?.notes || '', status: s?.status || 'Drafted',
                 wordTarget: s?.wordTarget ?? (file.section === 'manuscript' ? 3100 : 0),
                 includeInCompile: s ? Boolean(s.includeInCompile) : file.includeInCompile,
@@ -1442,7 +1731,7 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
               customCoverDataUrl: savedManifest?.metadata?.customCoverDataUrl || '',
               wrap: savedManifest?.metadata?.wrap || undefined
             },
-            theme: normalizeBookTheme({ ...THEME_PRESETS.sonoma, preset: 'sonoma', trimSize: '5.5x8.5', ...(savedManifest?.theme || {}) }),
+            theme: normalizeBookTheme({ ...THEME_PRESETS.literary, preset: 'literary', trimSize: '5.5x8.5', ...(savedManifest?.theme || {}) }),
             docs: loadedDocs
           };
           if (!bookJsonFile) {
@@ -1510,7 +1799,7 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
           try {
             const c = await DriveAPI.createGoogleDoc(accessToken, activeBook.driveFolderId, title, starterHtml);
             const newDoc = {
-              id: `gdoc-${c.id}`, section: 'manuscript', title: c.name, content: starterHtml,
+              id: `gdoc-${c.id}`, section: 'manuscript', title: c.name, pov: '', content: starterHtml,
               synopsis: '', notes: '', status: 'Drafted', wordTarget: 3100, includeInCompile: true,
               driveDocId: c.id, driveUrl: c.webViewLink || `https://docs.google.com/document/d/${c.id}/edit`,
               version: c.version || 1, modifiedTime: c.modifiedTime, lastSyncedModifiedTime: c.modifiedTime
@@ -1524,7 +1813,7 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
           return;
         }
         const newDoc = {
-          id: `local-ch-${Date.now()}`, section: 'manuscript', title, content: starterHtml,
+          id: `local-ch-${Date.now()}`, section: 'manuscript', title, pov: '', content: starterHtml,
           synopsis: '', notes: '', status: 'Drafted', wordTarget: 3100, includeInCompile: true,
           driveDocId: null, driveUrl: '', version: 1, modifiedTime: new Date().toISOString(), lastSyncedModifiedTime: new Date().toISOString()
         };
@@ -1556,7 +1845,7 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
             for (const def of starterDefs) {
               const c = await DriveAPI.createGoogleDoc(accessToken, folder.id, def.title, def.html);
               docs.push({
-                id: `gdoc-${c.id}`, section: def.section, title: c.name, content: def.html,
+                id: `gdoc-${c.id}`, section: def.section, title: c.name, pov: '', content: def.html,
                 synopsis: '', notes: '', status: 'Drafted', wordTarget: def.wordTarget, includeInCompile: def.includeInCompile,
                 driveDocId: c.id, driveUrl: c.webViewLink || `https://docs.google.com/document/d/${c.id}/edit`,
                 version: c.version || 1, modifiedTime: c.modifiedTime, lastSyncedModifiedTime: c.modifiedTime
@@ -1566,7 +1855,7 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
               id: `drive-${folder.id}`, isDriveSynced: true, driveFolderId: folder.id,
               driveFolderName: `${ROOT_FOLDER_NAME}/${folder.name}/`, bookJsonFileId: null,
               metadata: { title, subtitle, author, copyrightYear: String(new Date().getFullYear()), isbn: '', hardcoverIsbn: '', bookWordTarget: 65000, coverType: accentKey, customCoverDataUrl: '' },
-              theme: normalizeBookTheme({ ...THEME_PRESETS.sonoma, preset: 'sonoma', trimSize: '5.5x8.5' }), docs
+              theme: normalizeBookTheme({ ...THEME_PRESETS.literary, preset: 'literary', trimSize: '5.5x8.5' }), docs
             };
             const sj = await DriveAPI.saveBookJson(accessToken, folder.id, null, buildBookJsonManifest(newBook));
             newBook.bookJsonFileId = sj.id;
@@ -1582,14 +1871,14 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
         }
         const id = `local-${Date.now()}`, now = new Date().toISOString();
         const docs = starterDefs.map((def, i) => ({
-          id: `${id}-${i}`, section: def.section, title: def.title, content: def.html, synopsis: '', notes: '',
+          id: `${id}-${i}`, section: def.section, title: def.title, pov: '', content: def.html, synopsis: '', notes: '',
           status: 'Drafted', wordTarget: def.wordTarget, includeInCompile: def.includeInCompile,
           driveDocId: null, driveUrl: '', version: 1, modifiedTime: now, lastSyncedModifiedTime: now
         }));
         const newBook = {
           id, isDriveSynced: false, driveFolderId: null, driveFolderName: `${title} (Local)`, bookJsonFileId: null,
           metadata: { title, subtitle, author, copyrightYear: String(new Date().getFullYear()), isbn: '', hardcoverIsbn: '', bookWordTarget: 65000, coverType: accentKey, customCoverDataUrl: '' },
-          theme: normalizeBookTheme({ ...THEME_PRESETS.sonoma, preset: 'sonoma', trimSize: '5.5x8.5' }), docs
+          theme: normalizeBookTheme({ ...THEME_PRESETS.literary, preset: 'literary', trimSize: '5.5x8.5' }), docs
         };
         setBooks((prev) => [newBook, ...prev]);
         setActiveBookId(id); setActiveDocId(docs.find((d) => d.section === 'manuscript')?.id);
@@ -1705,7 +1994,7 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
           const isMs = doc.section === 'manuscript';
           const body = renderHtmlForPreview(doc.content, activeBook.theme.sceneBreak);
           return `<section class="book-section ${isMs ? 'manuscript-ch' : 'matter-sec'}" data-title="${escapeXml(doc.title)}">
-            ${isMs ? `<span class="ch-string-setter">${escapeXml(doc.title)}</span><div style="padding-top:${SINK_MAP[pt.printTopSink] || '0.95in'};">${buildPrintChapterHeaderHtml(doc.title, activeBook.theme, false)}</div>` : ''}
+            ${isMs ? `<span class="ch-string-setter">${escapeXml(doc.title)}</span><div style="padding-top:${SINK_MAP[pt.printTopSink] || '0.95in'};">${buildPrintChapterHeaderHtml(doc.title, activeBook.theme, false, doc.pov || '')}</div>` : ''}
             <div class="ch-body">${body}</div>
           </section>`;
         }).join('');
@@ -1718,7 +2007,7 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
 <head>
   <meta charset="UTF-8" />
   <title>${escapeXml(activeBook.metadata.title)} — KDP ${wrap.bindingType === 'hardcover' ? 'Hardcover' : 'Paperback'} Interior (${trim.label})</title>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,400;1,600&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;600&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet" />
   <style>
     @page { size: ${trim.widthIn}in ${trim.heightIn}in; margin-top: 0.78in; margin-bottom: 0.75in; }
     @page :left { margin-left: 0.6in; margin-right: 0.85in; ${leftHdr ? `@top-center { content: "${leftHdr.replace(/"/g, '\\"')}"; font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; color: #666; }` : ''} }
@@ -2194,6 +2483,21 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
                   <div className="flex-1 overflow-y-auto p-4 select-text">
                     {inspectorTab === 'notes' && activeDoc && (
                       <div className="space-y-4">
+                        {activeDoc.section === 'manuscript' && (
+                          <div>
+                            <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${textMuted}`}>Chapter POV / Sub-Label</label>
+                            <input
+                              type="text"
+                              value={activeDoc.pov || ''}
+                              onChange={(e) => updateDoc(activeDoc.id, { pov: e.target.value })}
+                              placeholder="e.g., Clara, Marcus, or Sonoma · Oct"
+                              className={`w-full px-2.5 py-1.5 rounded-xl text-xs border outline-none ${inputStyle}`}
+                            />
+                            <p className={`text-[10px] mt-1 leading-snug ${textMuted}`}>
+                              Renders centered beneath the chapter title &amp; flourish in Ebook and Print. Leave blank to omit.
+                            </p>
+                          </div>
+                        )}
                         <div>
                           <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${textMuted}`}>Chapter Synopsis</label>
                           <textarea rows={4} value={activeDoc.synopsis || ''} onChange={(e) => updateDoc(activeDoc.id, { synopsis: e.target.value })} className={`w-full p-2.5 rounded-xl text-xs border outline-none resize-none ${inputStyle}`} />
@@ -2254,9 +2558,9 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
           {mode === 'format' && (
             <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
               <aside className={`w-full lg:w-96 shrink-0 border-b lg:border-b-0 lg:border-r overflow-y-auto p-4 space-y-5 ${surfacePanel}`}>
-                {/* Presets */}
+                {/* 6 Genre Theme Presets */}
                 <div>
-                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75 mb-2.5">Typography Presets</h2>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75 mb-2.5">Genre Theme Presets</h2>
                   <div className="grid grid-cols-2 gap-2">
                     {Object.entries(THEME_PRESETS).map(([key, preset]) => {
                       const sel = activeBook.theme.preset === key;
@@ -2270,51 +2574,88 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
                   </div>
                 </div>
 
-                {/* Global Typography & EPUB */}
-                <div className="space-y-3 pt-3 border-t border-[#243041]">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className={`block text-[11px] mb-1 ${textMuted}`}>Font Family</label>
-                      <select value={activeBook.theme.fontFamily} onChange={(e) => updateTheme({ fontFamily: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
-                        {Object.keys(FONT_MAP).map((f) => <option key={f} value={f}>{f}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className={`block text-[11px] mb-1 ${textMuted}`}>EPUB Chapter Header</label>
-                      <select value={activeBook.theme.headerStyle} onChange={(e) => updateTheme({ headerStyle: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
-                        <option value="classic">Centered Classic</option>
-                        <option value="minimal">Minimalist Left</option>
-                        <option value="ornate">Ornate Flourish</option>
-                        <option value="boldRule">Bold Rule</option>
-                      </select>
-                    </div>
-                  </div>
+                {/* Global Typography & Ebook Styling */}
+                {(() => {
+                  const et = getEbookTheme(activeBook.theme);
+                  return (
+                    <div className="space-y-3 pt-3 border-t border-[#243041]">
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Body Font Family</label>
+                          <select value={activeBook.theme.fontFamily} onChange={(e) => updateTheme({ fontFamily: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            {Object.keys(FONT_MAP).map((f) => <option key={f} value={f}>{f}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Ebook Header Style</label>
+                          <select
+                            value={et.headerStyle}
+                            onChange={(e) => {
+                              const nextKey = e.target.value;
+                              const p = THEME_PRESETS[nextKey];
+                              updateTheme({
+                                headerStyle: nextKey,
+                                ...(p ? { ebookFlourish: p.ebookFlourish, ebookNumeralFormat: p.ebookNumeralFormat, ebookSceneBreak: p.ebookSceneBreak } : {})
+                              });
+                            }}
+                            className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}
+                          >
+                            {EBOOK_HEADER_STYLES.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
+                          </select>
+                        </div>
+                      </div>
 
-                  <div>
-                    <label className={`block text-[11px] mb-1 ${textMuted}`}>Scene Break Ornament</label>
-                    <div className="flex gap-1.5">
-                      {['✦ ✦ ✦', '* * *', '❦', '— ◆ —', 'rule'].map((sym) => {
-                        const sel = activeBook.theme.sceneBreak === sym;
-                        return (
-                          <button key={sym} onClick={() => updateTheme({ sceneBreak: sym })} style={sel ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined} className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border ${!sel ? surfaceCard : ''}`}>
-                            {sym === 'rule' ? '───' : sym}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Ebook Flourish</label>
+                          <select value={et.ebookFlourish} onChange={(e) => updateTheme({ ebookFlourish: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            {Object.entries(PRINT_FLOURISHES).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Ebook Numbering</label>
+                          <select value={et.ebookNumeralFormat} onChange={(e) => updateTheme({ ebookNumeralFormat: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            <option value="words">Chapter One</option>
+                            <option value="roman">Chapter I</option>
+                            <option value="arabic">Chapter 1</option>
+                            <option value="padded">Chapter 01</option>
+                          </select>
+                        </div>
+                      </div>
 
-                  <div className="flex items-center justify-between pt-1">
-                    <label className="flex items-center gap-2 text-xs cursor-pointer" title="Checked: classic first-line indents with no blank lines between paragraphs. Unchecked: block paragraphs with blank-line spacing.">
-                      <input type="checkbox" checked={activeBook.theme.firstLineIndent} onChange={(e) => updateTheme({ firstLineIndent: e.target.checked })} style={{ accentColor: accent.primary }} />
-                      <span>First-Line Indent (No Gaps)</span>
-                    </label>
-                    <label className="flex items-center gap-2 text-xs cursor-pointer">
-                      <input type="checkbox" checked={Boolean(activeBook.theme.dropCaps)} onChange={(e) => updateTheme({ dropCaps: e.target.checked, firstParaOptIn: true })} style={{ accentColor: accent.primary }} />
-                      <span>EPUB Drop Caps</span>
-                    </label>
-                  </div>
-                </div>
+                      <div>
+                        <label className={`block text-[11px] mb-1 ${textMuted}`}>Scene Break Ornament</label>
+                        <div className="flex gap-1.5">
+                          {['✦ ✦ ✦', '* * *', '❦', '— ◆ —', '✧ · ✧', '§'].map((sym) => {
+                            const sel = (activeBook.theme.sceneBreak || '') === sym;
+                            return (
+                              <button key={sym} onClick={() => updateTheme({ sceneBreak: sym, ebookSceneBreak: sym })} style={sel ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined} className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border ${!sel ? surfaceCard : ''}`}>
+                                {sym}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 pt-1">
+                        <label className="flex items-center gap-2 text-xs cursor-pointer">
+                          <input type="checkbox" checked={activeBook.theme.showPovLine !== false} onChange={(e) => updateTheme({ showPovLine: e.target.checked })} style={{ accentColor: accent.primary }} />
+                          <span>Show Chapter POV Line (from Notes Inspector)</span>
+                        </label>
+                        <div className="flex items-center justify-between pt-0.5">
+                          <label className="flex items-center gap-2 text-xs cursor-pointer" title="Checked: classic first-line indents with no blank lines between paragraphs. Unchecked: block paragraphs with blank-line spacing.">
+                            <input type="checkbox" checked={activeBook.theme.firstLineIndent} onChange={(e) => updateTheme({ firstLineIndent: e.target.checked })} style={{ accentColor: accent.primary }} />
+                            <span>First-Line Indent (No Gaps)</span>
+                          </label>
+                          <label className="flex items-center gap-2 text-xs cursor-pointer">
+                            <input type="checkbox" checked={Boolean(activeBook.theme.dropCaps)} onChange={(e) => updateTheme({ dropCaps: e.target.checked, firstParaOptIn: true })} style={{ accentColor: accent.primary }} />
+                            <span>EPUB Drop Caps</span>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Print Book Styling Studio (Paperback & Hardcover — EPUB Stays Clean) */}
                 {(() => {
@@ -2353,25 +2694,16 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
                         <div className="grid grid-cols-2 gap-1.5">
                           {Object.entries(TRIM_SIZES).map(([key, t]) => {
                             const sel = activeBook.theme.trimSize === key;
-                            const disabledHc = isHardcover && !t.kdpHardcover;
+                            const disabled = isHardcover && t.kdpHardcover === false;
                             return (
-                              <button key={key} onClick={() => updatePrintTheme({ trimSize: key })} style={sel ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined} className={`py-1.5 px-2 rounded-lg text-xs font-semibold border ${!sel ? surfaceCard : ''} ${disabledHc ? 'opacity-45' : ''}`} title={t.desc}>
-                                {t.label}{disabledHc ? ' *' : ''}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className={`block text-[11px] mb-1 ${textMuted}`}>Print Chapter Heading Design</label>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {PRINT_HEADER_STYLES.map((st) => {
-                            const sel = pt.printHeaderStyle === st.id;
-                            return (
-                              <button key={st.id} onClick={() => updatePrintTheme({ printHeaderStyle: st.id })} style={sel ? { borderColor: accent.primary, backgroundColor: accent.tint, color: accent.bright } : undefined} className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border text-left ${!sel ? surfaceCard : ''}`}>
-                                {st.label}
-                              </button>
+                              <button
+                                key={key}
+                                disabled={disabled}
+                                onClick={() => updatePrintTheme({ trimSize: key })}
+                                style={sel ? { backgroundColor: accent.primary, color: '#0b0f14', borderColor: accent.primary } : undefined}
+                                className={`py-1.5 px-2 rounded-lg text-xs font-semibold border ${!sel ? surfaceCard : ''} ${disabled ? 'opacity-35 cursor-not-allowed' : ''}`}
+                                title={disabled ? 'Paperback only on KDP' : t.desc}
+                              >{t.label}</button>
                             );
                           })}
                         </div>
@@ -2379,64 +2711,71 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
 
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
-                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Chapter Numbering</label>
-                          <select value={pt.printNumeralFormat} onChange={(e) => updatePrintTheme({ printNumeralFormat: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Print Chapter Style</label>
+                          <select value={pt.printHeaderStyle} onChange={(e) => updatePrintTheme({ printHeaderStyle: e.target.value })} className={`w-full px-2 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            {PRINT_HEADER_STYLES.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Print Numbering</label>
+                          <select value={pt.printNumeralFormat} onChange={(e) => updatePrintTheme({ printNumeralFormat: e.target.value })} className={`w-full px-2 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
                             <option value="words">Chapter One</option>
                             <option value="roman">Chapter I</option>
                             <option value="arabic">Chapter 1</option>
-                            <option value="padded">01</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Header Flourish</label>
-                          <select value={pt.printFlourish} onChange={(e) => updatePrintTheme({ printFlourish: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
-                            {Object.entries(PRINT_FLOURISHES).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
+                            <option value="padded">Chapter 01</option>
                           </select>
                         </div>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
-                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Chapter Top Sink</label>
-                          <select value={pt.printTopSink} onChange={(e) => updatePrintTheme({ printTopSink: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Print Flourish</label>
+                          <select value={pt.printFlourish} onChange={(e) => updatePrintTheme({ printFlourish: e.target.value })} className={`w-full px-2 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            {Object.entries(PRINT_FLOURISHES).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Top Page Sink</label>
+                          <select value={pt.printTopSink} onChange={(e) => updatePrintTheme({ printTopSink: e.target.value })} className={`w-full px-2 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
                             <option value="compact">Compact (0.45")</option>
                             <option value="classic">Classic (0.95")</option>
                             <option value="deep">Deep Literary (1.45")</option>
                           </select>
                         </div>
-                        <div>
-                          <label className={`block text-[11px] mb-1 ${textMuted}`}>First Paragraph Style</label>
-                          <select value={pt.printFirstParaStyle} onChange={(e) => updatePrintTheme({ printFirstParaStyle: e.target.value, firstParaOptIn: true })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
-                            <option value="uniform">Uniform Text (Default)</option>
-                            <option value="smallcaps">Small Caps Lead-In</option>
-                            <option value="dropcap">Drop Cap</option>
-                          </select>
-                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
+                          <label className={`block text-[11px] mb-1 ${textMuted}`}>First Paragraph Style</label>
+                          <select value={pt.printFirstParaStyle} onChange={(e) => updatePrintTheme({ printFirstParaStyle: e.target.value, firstParaOptIn: true })} className={`w-full px-2 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                            <option value="uniform">Uniform Text</option>
+                            <option value="smallcaps">Small Caps Lead-In</option>
+                            <option value="dropcap">Drop Cap</option>
+                          </select>
+                        </div>
+                        <div>
                           <label className={`block text-[11px] mb-1 ${textMuted}`}>Running Header</label>
-                          <select value={pt.printRunningHeaderStyle} onChange={(e) => updatePrintTheme({ printRunningHeaderStyle: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                          <select value={pt.printRunningHeaderStyle} onChange={(e) => updatePrintTheme({ printRunningHeaderStyle: e.target.value })} className={`w-full px-2 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
                             <option value="author-book">Author / Book</option>
                             <option value="book-chapter">Book / Chapter</option>
                             <option value="none">None</option>
                           </select>
                         </div>
-                        <div>
-                          <label className={`block text-[11px] mb-1 ${textMuted}`}>Page Numbers</label>
-                          <select value={pt.printPageNumberPos} onChange={(e) => updatePrintTheme({ printPageNumberPos: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
-                            <option value="center">Bottom Center</option>
-                            <option value="outer">Bottom Outer</option>
-                            <option value="none">None</option>
-                          </select>
-                        </div>
                       </div>
 
-                      <div className="space-y-1.5 pt-1">
+                      <div>
+                        <label className={`block text-[11px] mb-1 ${textMuted}`}>Page Numbers</label>
+                        <select value={pt.printPageNumberPos} onChange={(e) => updatePrintTheme({ printPageNumberPos: e.target.value })} className={`w-full px-2 py-1.5 rounded-lg text-xs border outline-none ${inputStyle}`}>
+                          <option value="center">Bottom Center</option>
+                          <option value="outer">Bottom Outer Corners</option>
+                          <option value="none">Hidden</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5 pt-0.5">
                         <label className="flex items-center gap-2 text-xs cursor-pointer">
                           <input type="checkbox" checked={pt.printHideHeaderOnChapterStart} disabled={pt.printRunningHeaderStyle === 'none'} onChange={(e) => updatePrintTheme({ printHideHeaderOnChapterStart: e.target.checked })} style={{ accentColor: accent.primary }} />
-                          <span className={pt.printRunningHeaderStyle === 'none' ? 'opacity-50' : ''}>Hide running header on chapter start pages</span>
+                          <span>Hide running header on chapter start pages</span>
                         </label>
                         <label className="flex items-center gap-2 text-xs cursor-pointer">
                           <input type="checkbox" checked={pt.printStartRecto} onChange={(e) => updatePrintTheme({ printStartRecto: e.target.checked })} style={{ accentColor: accent.primary }} />
@@ -2641,13 +2980,9 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
                         )}
                         <div className={`flex-1 overflow-y-auto px-6 py-6 select-text preview-prose ${activeBook.theme.firstLineIndent && currentPreviewDoc.section === 'manuscript' ? 'preview-indent' : ''} ${activeBook.theme.dropCaps && currentPreviewDoc.section === 'manuscript' ? 'preview-dropcap' : ''}`} style={{ fontFamily: FONT_MAP[activeBook.theme.fontFamily], fontSize: `${kindleFontSize}px`, lineHeight: 1.65 }}>
                           {currentPreviewDoc.section === 'manuscript' && (
-                            <div className={`mb-5 ${activeBook.theme.headerStyle === 'minimal' ? 'text-left' : 'text-center'}`}>
-                              {activeBook.theme.headerStyle === 'ornate' && <div style={{ color: accent.primary }} className="text-sm mb-1">✦ ❦ ✦</div>}
-                              <h2 className="text-xl font-bold leading-snug">{currentPreviewDoc.title}</h2>
-                              {activeBook.theme.headerStyle === 'boldRule' && <div className="w-12 h-0.5 bg-current mx-auto my-2 opacity-60" />}
-                            </div>
+                            <div dangerouslySetInnerHTML={{ __html: buildEbookChapterHeaderHtml(currentPreviewDoc.title, activeBook.theme, true, currentPreviewDoc.pov || '') }} />
                           )}
-                          <div dangerouslySetInnerHTML={{ __html: renderHtmlForPreview(currentPreviewDoc.content, activeBook.theme.sceneBreak) }} />
+                          <div dangerouslySetInnerHTML={{ __html: renderHtmlForPreview(currentPreviewDoc.content, getEbookTheme(activeBook.theme).ebookSceneBreak) }} />
                         </div>
                         <div className="px-4 py-1.5 border-t border-current/10 flex justify-between text-[10px] opacity-60">
                           <span>Loc {140 + currentPreviewIdx * 92}</span>
@@ -2685,7 +3020,7 @@ blockquote p, body.manuscript blockquote p { text-indent: 0; margin: 0 0 0.5em 0
                             {pt.showGutterGuides && <div style={{ borderColor: accent.primary }} className="pointer-events-none absolute inset-y-6 left-6 right-10 border border-dashed opacity-40" />}
                             <div className="h-3.5 text-[8.5px] uppercase tracking-widest text-stone-400 text-center truncate">{showLeftHdr ? leftHdrText : ''}</div>
                             <div className={`flex-1 overflow-hidden text-[11.2px] leading-[1.58] mt-2 preview-prose ${activeBook.theme.firstLineIndent && isMs ? 'preview-indent' : ''} ${firstParaClass}`}>
-                              {isMs && <div style={{ paddingTop: `${sinkPx}px` }} dangerouslySetInnerHTML={{ __html: buildPrintChapterHeaderHtml(currentPreviewDoc.title, activeBook.theme, true) }} />}
+                              {isMs && <div style={{ paddingTop: `${sinkPx}px` }} dangerouslySetInnerHTML={{ __html: buildPrintChapterHeaderHtml(currentPreviewDoc.title, activeBook.theme, true, currentPreviewDoc.pov || '') }} />}
                               <div dangerouslySetInnerHTML={{ __html: spread.left }} />
                             </div>
                             <div className={`h-3.5 text-[10px] text-stone-500 mt-2 ${pt.printPageNumberPos === 'outer' ? 'text-left' : 'text-center'}`}>{pt.printPageNumberPos !== 'none' && isMs ? leftNum : ''}</div>
